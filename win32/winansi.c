@@ -921,10 +921,11 @@ winansi_fwrite(const void *ptr, size_t size, size_t nmemb, FILE *stream)
 /* The result of fputc() or fputs() to a file or pipe */
 static int put_result(int ret, FILE *stream)
 {
-#if defined(_MSC_VER)
-	/* When flushing the buffer fails, the UCRT's fputc() and fputs()
-	 * set the error flag but don't always return EOF:  a loop like
-	 * the one in yes would never see the pipe close. */
+#if defined(_MSC_VER) || defined(__WATCOMC__)
+	/* When flushing the buffer fails, the fputc() and fputs() of the
+	 * UCRT and of Open Watcom set the error flag but don't always
+	 * return EOF:  a loop like the one in yes would never see the pipe
+	 * close. */
 	if (ferror(stream))
 		ret = EOF;
 #endif
