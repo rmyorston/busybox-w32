@@ -918,15 +918,26 @@ winansi_fwrite(const void *ptr, size_t size, size_t nmemb, FILE *stream)
 	return rv == EOF ? 0 : nmemb;
 }
 
+/* The result of fputc() or fputs() to a file or pipe */
+static int put_result(int ret, FILE *stream)
+{
+#if defined(_MSC_VER)
+	/* When flushing the buffer fails, the UCRT's fputc() and fputs()
+	 * set the error flag but don't always return EOF:  a loop like
+	 * the one in yes would never see the pipe close. */
+	if (ferror(stream))
+		ret = EOF;
+#endif
+	if (ret == EOF)
+		check_pipe(stream);
+	return ret;
+}
+
 int FAST_FUNC winansi_fputs(const char *str, FILE *stream)
 {
-	int ret;
-
 	if (!is_console(fileno(stream))) {
 		SetLastError(0);
-		if ((ret=fputs(str, stream)) == EOF)
-			check_pipe(stream);
-		return ret;
+		return put_result(fputs(str, stream), stream);
 	}
 
 	return ansi_emulate(str, stream) == EOF ? EOF : 0;
@@ -934,15 +945,12 @@ int FAST_FUNC winansi_fputs(const char *str, FILE *stream)
 
 int FAST_FUNC winansi_fputc(int c, FILE *stream)
 {
-	int ret;
 	char t = c;
 	char *s = &t;
 
 	if ((unsigned char)c <= 0x7f || !is_console(fileno(stream))) {
 		SetLastError(0);
-		if ((ret=fputc(c, stream)) == EOF)
-			check_pipe(stream);
-		return ret;
+		return put_result(fputc(c, stream), stream);
 	}
 
 	return conv_fwriteCon(stream, s, 1) == EOF ? EOF : (unsigned char )c;
