@@ -1296,6 +1296,14 @@ get_script_content(unsigned n UNUSED_PARAM)
 #endif /* defined(SINGLE_APPLET_MAIN) */
 
 
+#if defined(_MSC_VER)
+static void msvc_invalid_parameter(const wchar_t *expr UNUSED_PARAM,
+		const wchar_t *func UNUSED_PARAM, const wchar_t *file UNUSED_PARAM,
+		unsigned line UNUSED_PARAM, uintptr_t reserved UNUSED_PARAM)
+{
+}
+#endif
+
 #if ENABLE_BUILD_LIBBUSYBOX
 int lbb_main(char **argv)
 #else
@@ -1385,6 +1393,13 @@ int main(int argc UNUSED_PARAM, char **argv)
 #if defined(_MSC_VER)
 	/* MinGW-w64 gets binary mode for all files from _fmode in mingw.c */
 	_set_fmode(_O_BINARY);
+	/* Given an invalid parameter (e.g. _get_osfhandle(-1)), a function
+	 * in msvcrt.dll, which the MinGW builds use, fails with EINVAL;
+	 * by default the UCRT ends the program.  Fail instead. */
+	_set_invalid_parameter_handler(msvc_invalid_parameter);
+	/* The static UCRT buffers stderr when it isn't a console, so that
+	 * a write() to fd 2 would overtake earlier fprintf(stderr, ...). */
+	setvbuf(stderr, NULL, _IONBF, 0);
 #endif
 #if defined(__MINGW64_VERSION_MAJOR) || defined(_MSC_VER)
 	if ( stdin ) {

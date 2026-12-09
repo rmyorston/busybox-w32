@@ -54,4 +54,10 @@
 # define S_ISFIFO(m) (((m) & S_IFMT) == S_IFIFO)
 #endif
 
+/* The UCRT's creat() rejects any mode bits but _S_IREAD and _S_IWRITE
+ * (as an invalid parameter);  open() is mingw_open(), which converts
+ * the mode. */
+#undef creat
+#define creat(name, mode) open(name, O_WRONLY | O_CREAT | O_TRUNC, mode)
+
 #endif
