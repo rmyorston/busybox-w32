@@ -11,8 +11,15 @@ lib-y:=
 lib-$(CONFIG_COMPILER_WATCOM) += getopt.o
 ifeq ($(CONFIG_PLATFORM_MINGW32),y)
 lib-$(CONFIG_COMPILER_WATCOM) += watcom_compat-win32.o
+else ifeq ($(CONFIG_WATCOM_DOS),y)
+lib-y += watcom_compat-dos.o
+lib-y += watcom_compat-posix.o
+lib-y += regex.o
+lib-y += actype.o
+lib-y += strptime.o
 else
 lib-$(CONFIG_COMPILER_WATCOM) += watcom_compat-linux.o
+lib-$(CONFIG_COMPILER_WATCOM) += watcom_compat-posix.o
 lib-$(CONFIG_COMPILER_WATCOM) += regex.o
 lib-$(CONFIG_COMPILER_WATCOM) += actype.o
 lib-$(CONFIG_COMPILER_WATCOM) += strptime.o

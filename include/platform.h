@@ -204,7 +204,7 @@
 # define bswap_64 __bswap64
 # define bswap_32 __bswap32
 # define bswap_16 __bswap16
-#elif ENABLE_PLATFORM_MINGW32
+#elif ENABLE_PLATFORM_MINGW32 || ENABLE_WATCOM_DOS
 # define __BIG_ENDIAN 0
 # define __LITTLE_ENDIAN 1
 # define __BYTE_ORDER __LITTLE_ENDIAN
@@ -570,6 +570,34 @@ typedef unsigned smalluint;
 # undef HAVE_USLEEP
 # undef HAVE_VASPRINTF
 # undef HAVE_STRVERSCMP
+#elif defined(__WATCOMC__) && ENABLE_WATCOM_DOS
+/* Open Watcom's DOS C library */
+# undef HAVE_CLEARENV
+# undef HAVE_FDATASYNC
+# undef HAVE_MEMPCPY
+# undef HAVE_DPRINTF
+# undef HAVE_GETLINE
+# undef HAVE_MEMRCHR
+# undef HAVE_MKDTEMP
+# undef HAVE_MNTENT_H
+# undef HAVE_TTYNAME_R
+# undef HAVE_PTSNAME_R
+# undef HAVE_SETBIT
+# undef HAVE_SIGHANDLER_T
+# undef HAVE_STPCPY
+# undef HAVE_STPNCPY
+# undef HAVE_STRCASESTR
+# undef HAVE_STRCHRNUL
+# undef HAVE_STRSEP
+# undef HAVE_STRSIGNAL
+# undef HAVE_STRVERSCMP
+# undef HAVE_SYS_STATFS_H
+# undef HAVE_VASPRINTF
+# undef HAVE_UNLOCKED_STDIO
+# undef HAVE_UNLOCKED_LINE_OPS
+# undef HAVE_PRINTF_PERCENTM
+# undef HAVE_WAIT3
+# undef HAVE_XTABS
 #elif defined(__WATCOMC__)
 /* Open Watcom's Linux C library */
 # undef HAVE_CLEARENV

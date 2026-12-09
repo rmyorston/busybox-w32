@@ -1321,6 +1321,9 @@ int main(int argc UNUSED_PARAM, char **argv)
 	bb_watcom_inherit_fds();
 	argv = bb_watcom_argv(&argc, argv);
 #endif
+#if ENABLE_WATCOM_DOS
+	bb_dos_init(argv);
+#endif
 
 	/* Tweak malloc for reduced memory consumption */
 #ifdef M_TRIM_THRESHOLD

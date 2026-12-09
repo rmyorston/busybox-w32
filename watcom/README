@@ -2,19 +2,22 @@ Building busybox-w32 with Open Watcom
 =====================================
 
 This is an experimental build of busybox with the Open Watcom v2 C
-compiler (https://github.com/open-watcom/open-watcom-v2).  Two targets
-are supported, both 32-bit i386:
+compiler (https://github.com/open-watcom/open-watcom-v2).  Three targets
+are supported, all 32-bit i386:
 
   * Windows (PE32 console executable), using the busybox-w32 MinGW
     compatibility layer in win32/;
   * Linux (static ELF executable), using Open Watcom's own Linux C
-    library plus the compatibility code in this directory.
+    library plus the compatibility code in this directory;
+  * DOS (protected mode executable for a DOS extender), using Open
+    Watcom's DOS C library plus the compatibility code in this
+    directory.  See "DOS" below.
 
 Building with Open Watcom is a configuration option, not a separate
 platform:  choose the platform as usual (CONFIG_PLATFORM_MINGW32 or
-CONFIG_PLATFORM_POSIX) and enable CONFIG_COMPILER_WATCOM ("Build with
-Open Watcom" in the top menu of menuconfig).  The version string gets a
-"-watcom" suffix.
+CONFIG_PLATFORM_POSIX) and "Open Watcom" under "Compiler" in the top
+menu of menuconfig;  for DOS, also enable CONFIG_WATCOM_DOS.  The
+version string gets a "-watcom" suffix.
 
 Tested with Open Watcom C 2.0 beta (Current-build snapshot, December
 2026), on an x86-64 Linux host and natively on Windows (under Wine).
@@ -116,20 +119,77 @@ needs a POSIX shell, sed and awk;  it has only been tried on Linux,
 but should work with busybox-w32 too.
 
 
+DOS
+---
+
+With CONFIG_WATCOM_DOS (and the POSIX platform) busybox is built as a
+32-bit protected mode DOS program, busybox.exe.  It needs a 386 or
+better, and should run under MS-DOS, FreeDOS and the DOS box of Windows
+9x as well as in DOSBox, where it was tested.  Build it like the Linux version:
+
+    make -f /path/to/busybox-w32/Makefile KBUILD_SRC=/path/to/busybox-w32 \
+        watcom386_dos_defconfig
+    make
+
+The DOS extender is a configuration choice:
+
+  * DOS/32A (the default):  the open source DOS/32 Advanced extender,
+    which comes with Open Watcom, is bound into busybox.exe, so nothing
+    else is needed.
+  * DOS/4GW:  needs Open Watcom's DOS4GW.EXE on the PATH or next to
+    busybox.exe.
+
+Run applets as 'busybox APPLET ...', or copy busybox.exe to APPLET.EXE
+(e.g. GREP.EXE):  DOS has no links, but busybox finds the applet from
+its own name, ignoring case and the .EXE.
+
+DOS has no processes running side by side, no pipes, no users and no
+terminal settings, and watcom386_dos_defconfig has only applets that
+manage without them:  file, text and archive tools (cat, cp, ls, find,
+grep, sed, awk, diff, sort, md5sum, tar, gzip, bzip2, unzip, ...).
+There's no shell yet.  What the compatibility layer does instead:
+
+  * Compressed archives (tar -z/-j/-J, unzip of compressed members) are
+    decompressed into a temporary file rather than through a pipe;
+    compressing (tar -cz) writes the archive to a temporary file and
+    then runs 'busybox gzip' (or bzip2) on it.  Temporary files go in
+    %TMP%, %TEMP% or the current directory and are deleted at exit.
+  * exec*() runs the program to completion and exits with its status;
+    popen() uses a temporary file.
+  * Every file belongs to root (uid 0), the only user.  stat() makes up
+    an inode number from the full path, so that two names for the same
+    file are recognised.
+  * Temporary file names made from a "nameXXXXXX" template are turned
+    into 8.3 names (XXXXXX.TMP):  DOS would otherwise silently shorten
+    them, possibly to the name of an existing file.
+  * rename() replaces an existing file, as POSIX requires.
+  * Files and redirected stdin/stdout/stderr are in binary mode, the
+    console in text mode.  Path names may use / or \;  busybox shows /.
+  * Without TZ, times are taken as UTC (Open Watcom would otherwise
+    assume US Eastern time).
+  * COMMAND.COM can't redirect stderr:  with BB_STDERR=FILE set, error
+    messages are appended to FILE.
+
+The DOS port has been tested in DOSBox only, without long file name
+support (so all names were 8.3).  Open Watcom's DOS library uses the
+long file name API (int 21h, AX=71xxh) where DOS provides it.
+
+
 How it works
 ------------
 
 watcom/include/watcom_prelude.h is force-included in every compile.  It
 removes __attribute__ (Open Watcom only honours one -include, so it
 also pulls in autoconf.h).  include/libbb.h then includes
-include/watcom_win32.h or include/watcom_linux.h with the per-target
-compatibility definitions.
+include/watcom_win32.h, include/watcom_linux.h or include/watcom_dos.h
+with the per-target compatibility definitions.
 
-Replacement system headers live in watcom/nt/ (Windows) and
-watcom/linux/ (Linux) and are searched before Open Watcom's own.
+Replacement system headers live in watcom/nt/ (Windows), watcom/linux/
+(Linux) and watcom/dos/ (DOS) and are searched before Open Watcom's own.
 
-Missing library functions are in watcom/watcom_compat-win32.c and
-watcom/watcom_compat-linux.c.  On Linux most of them are thin wrappers
+Missing library functions are in watcom/watcom_compat-win32.c,
+watcom/watcom_compat-linux.c and watcom/watcom_compat-dos.c, with the
+plain C ones needed by both Linux and DOS in watcom/watcom_compat-posix.c.  On Linux most of them are thin wrappers
 around i386 system calls (int 0x80), plus small implementations of
 things like getaddrinfo() (IPv4 only), syslog(), scandir() and the
 <mntent.h> functions.  The win32/ implementations of regex, strptime

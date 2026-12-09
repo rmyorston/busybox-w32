@@ -105,6 +105,29 @@ void FAST_FUNC fork_transformer(int fd,
 #else
 void FAST_FUNC fork_transformer(int fd, const char *transform_prog)
 #endif
+#if ENABLE_WATCOM_DOS
+{
+	/* DOS has no pipes or processes:  transform the whole input into
+	 * a temporary file and read that instead */
+	IF_DESKTOP(long long) int r;
+	transformer_state_t xstate;
+	int tmp = bb_dos_tmpfd();
+
+	if (tmp < 0)
+		bb_simple_perror_msg_and_die("can't create temporary file");
+	init_transformer_state(&xstate);
+	xstate.signature_skipped = signature_skipped;
+	xstate.src_fd = fd;
+	xstate.dst_fd = tmp;
+	r = transformer(&xstate);
+	if (r < 0)
+		xfunc_die();
+	xlseek(tmp, 0, SEEK_SET);
+	xdup2(tmp, fd);
+	bb_dos_tmpfd_moved(tmp, fd);
+	close(tmp);
+}
+#else
 {
 	struct fd_pair fd_pipe;
 	int pid;
@@ -151,6 +174,7 @@ void FAST_FUNC fork_transformer(int fd, const char *transform_prog)
 	close(fd_pipe.wr); /* don't want to write to the child */
 	xmove_fd(fd_pipe.rd, fd);
 }
+#endif /* !WATCOM_DOS */
 #else /* ENABLE_PLATFORM_MINGW */
 void FAST_FUNC fork_transformer(int fd, const char *transform_prog)
 {

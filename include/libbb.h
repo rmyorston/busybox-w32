@@ -13,6 +13,8 @@
 #if defined(__WATCOMC__)
 # if ENABLE_PLATFORM_MINGW32
 #  include "watcom_win32.h"
+# elif ENABLE_WATCOM_DOS
+#  include "watcom_dos.h"
 # else
 #  include "watcom_linux.h"
 # endif

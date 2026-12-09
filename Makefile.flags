@@ -247,6 +247,16 @@ WLINK_LIBS	:= ws2_32 bcrypt secur32 advapi32 shell32 user32 kernel32
 # binmode.obj: open files and stdio in binary mode by default, as
 # busybox-w32 does with MinGW
 WLINK_DIRECTIVES := @$(srctree)/watcom/nt/imports.lnk file $(WATCOM)/lib386/nt/binmode.obj
+else ifeq ($(CONFIG_WATCOM_DOS),y)
+CFLAGS		+= -bdos4g -Iwatcom/dos -Iwatcom/include -I$(WATCOM)/h
+EXEEXT		:= .exe
+WLINK_SYSTEM	:= $(if $(CONFIG_WATCOM_DOS_DOS4GW),dos4g,dos32a)
+WLINK_LIBS	:=
+# a stack big enough for busybox's recursive code;  binmode.obj:  open
+# files in binary mode by default
+WLINK_DIRECTIVES := option stack=256k file $(WATCOM)/lib386/dos/binmode.obj
+# DOS/32A:  bind the extender itself in as the stub
+WLINK_DIRECTIVES += $(if $(CONFIG_WATCOM_DOS_DOS32A),option stub=$(WATCOM)/binw/dos32a.exe)
 else
 CFLAGS		+= -blinux -Iwatcom/linux -Iwatcom/include -I$(WATCOM)/lh
 WLINK_SYSTEM	:= linux
