@@ -956,9 +956,15 @@ int FAST_FUNC winansi_fputc(int c, FILE *stream)
 int FAST_FUNC
 winansi_vsnprintf(char *buf, size_t size, const char *format, va_list list)
 {
-	size_t len;
+	int len;
 	va_list list2;
 
+#if defined(__WATCOMC__)
+	/* Open Watcom's _vsnprintf(NULL, 0, ...) returns -1 rather than
+	 * the required length, but its vsnprintf() is C99-compliant. */
+	(void)list2;
+	return (vsnprintf)(buf, size, format, list);
+#endif
 	va_copy(list2, list);
 	len = _vsnprintf(NULL, 0, format, list2);
 	va_end(list2);

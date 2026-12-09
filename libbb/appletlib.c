@@ -1315,6 +1315,13 @@ int main(int argc UNUSED_PARAM, char **argv)
 	printf("_end:%p %u bytes\n", &_end, end_len);
 #endif
 
+#if ENABLE_PLATFORM_MINGW32 && defined(__WATCOMC__)
+	/* pick up the file descriptors our parent passed, and the name
+	 * we were run as */
+	bb_watcom_inherit_fds();
+	argv[0] = bb_watcom_argv0(argv[0]);
+#endif
+
 	/* Tweak malloc for reduced memory consumption */
 #ifdef M_TRIM_THRESHOLD
 	/* M_TRIM_THRESHOLD is the maximum amount of freed top-most memory

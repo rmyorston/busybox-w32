@@ -90,6 +90,19 @@ __hostcxx_flags	= -I$(obj) $(call flags,_hostcxx_flags)
 endif
 
 hostc_flags    = -Wp,-MD,$(depfile) $(__hostc_flags)
+
+# Open Watcom as the host compiler, as when building natively on Windows
+# with HOST_COMPILER=owcc.  owcc doesn't support -Wp, and it names only
+# the basename of the target in the dependency file:  fix that up.  On
+# Windows it also writes paths with backslashes, which fixdep doesn't like.
+host_dep_fixup :=
+ifneq ($(findstring owcc,$(notdir $(firstword $(HOSTCC)))),)
+hostc_flags    = -MD -MF $(depfile) -std=c99 \
+		 -include $(srctree)/watcom/include/watcom_host.h \
+		 $(__hostc_flags)
+host_dep_fixup = && sed -i -e 's|\\\([^ ]\)|/\1|g' \
+			-e '1s|^[^:]*: *[^ ]*|$@: $<|' $(depfile)
+endif
 hostcxx_flags  = -Wp,-MD,$(depfile) $(__hostcxx_flags)
 
 # Programs built for use on the host are defined without a suffix
@@ -110,6 +123,11 @@ endif
 ifeq ($(host_platform),windows)
 dot := .
 endif
+ifneq ($(findstring owcc,$(notdir $(firstword $(HOSTCC)))),)
+ifeq ($(OS),Windows_NT)
+dot := .
+endif
+endif
 
 #####
 # Compile programs on the host
@@ -118,7 +136,8 @@ endif
 # host-csingle -> Executable
 quiet_cmd_host-csingle 	= HOSTCC  $@
       cmd_host-csingle	= $(HOSTCC) $(hostc_flags) -o $@$(dot) $< \
-			  $(HOST_LOADLIBES) $(HOSTLOADLIBES_$(@F))
+			  $(HOST_LOADLIBES) $(HOSTLOADLIBES_$(@F)) \
+			  $(host_dep_fixup)
 $(host-csingle): %: %.c FORCE
 	$(call if_changed_dep,host-csingle)
 
@@ -134,7 +153,8 @@ $(host-cmulti): %: $(host-cobjs) $(host-cshlib) FORCE
 # Create .o file from a single .c file
 # host-cobjs -> .o
 quiet_cmd_host-cobjs	= HOSTCC  $@
-      cmd_host-cobjs	= $(HOSTCC) $(hostc_flags) -c -o $@ $<
+      cmd_host-cobjs	= $(HOSTCC) $(hostc_flags) -c -o $@ $< \
+			  $(host_dep_fixup)
 $(host-cobjs): %.o: %.c FORCE
 	$(call if_changed_dep,host-cobjs)
 

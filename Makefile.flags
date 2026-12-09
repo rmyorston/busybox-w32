@@ -231,7 +231,9 @@ CFLAGS		+= -DHAVE_STRING_H=1 -DHAVE_CONFIG_H=0
 WLINK_SYSTEM	:= nt
 WLINK_LIBS	:= ws2_32 bcrypt secur32 advapi32 shell32 user32 kernel32
 # Functions missing from Open Watcom's import libraries
-WLINK_DIRECTIVES := @$(srctree)/watcom/nt/imports.lnk
+# binmode.obj: open files and stdio in binary mode by default, as
+# busybox-w32 does with MinGW
+WLINK_DIRECTIVES := @$(srctree)/watcom/nt/imports.lnk file $(WATCOM)/lib386/nt/binmode.obj
 else
 CFLAGS		+= -blinux -Iwatcom/linux -Iwatcom/include -I$(WATCOM)/lh
 WLINK_SYSTEM	:= linux

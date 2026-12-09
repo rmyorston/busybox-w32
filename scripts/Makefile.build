@@ -153,9 +153,11 @@ quiet_cmd_cc_o_c = CC $(quiet_modtag)  $@
 
 ifdef CONFIG_COMPILER_WATCOM
 # Open Watcom writes the source file and the target without their
-# directory in the dependency file:  fix them up for fixdep.
+# directory in the dependency file:  fix them up for fixdep.  On Windows
+# it also writes paths with backslashes, which fixdep doesn't like.
 cmd_cc_o_c = $(CC) $(c_flags) -c -o $@ $< && \
-	sed -i -e '1s|^[^:]*: *[^ ]*|$@: $<|' $(depfile)
+	sed -i -e 's|\\\([^ ]\)|/\1|g' \
+		-e '1s|^[^:]*: *[^ ]*|$@: $<|' $(depfile)
 else ifndef CONFIG_MODVERSIONS
 cmd_cc_o_c = $(CC) $(c_flags) -c -o $@ $<
 

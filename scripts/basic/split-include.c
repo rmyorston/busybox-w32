@@ -30,6 +30,12 @@
 #include <string.h>
 #include <unistd.h>
 
+#if defined(_WIN32) && !defined(__MINGW32__)
+/* e.g. Open Watcom, MSVC */
+#define popen _popen
+#define pclose _pclose
+#endif
+
 #define ERROR_EXIT(strExit)						\
     {									\
 	const int errnoSave = errno;					\
@@ -87,7 +93,7 @@ int main(int argc, const char * argv [])
     /* Make output directory if needed. */
     if (stat(str_dir_config, &stat_buf) != 0)
     {
-#ifdef __MINGW32__
+#ifdef _WIN32
 	if (mkdir(str_dir_config) != 0)
 #else
 	if (mkdir(str_dir_config, 0755) != 0)
@@ -151,7 +157,7 @@ int main(int argc, const char * argv [])
 		{
 		    ptarget[islash] = '\0';
 		    if (stat(ptarget, &stat_buf) != 0
-#ifdef __MINGW32__
+#ifdef _WIN32
 		    &&  mkdir(ptarget)           != 0
 #else
 		    &&  mkdir(ptarget, 0755)     != 0
@@ -197,7 +203,7 @@ int main(int argc, const char * argv [])
      * So by having an initial \n, strstr will find exact matches.
      */
 
-#ifdef __MINGW32__
+#ifdef _WIN32
     fp_find = popen("find . -type f -name \"*.h\" -print", "r");
 #else
     fp_find = popen("find * -type f -name \"*.h\" -print", "r");
@@ -208,7 +214,7 @@ int main(int argc, const char * argv [])
     line[0] = '\n';
     while (fgets(line+1, buffer_size, fp_find))
     {
-#ifdef __MINGW32__
+#ifdef _WIN32
 	line[2] = '\n';
 # define line (line + 2)
 #endif
@@ -234,7 +240,7 @@ int main(int argc, const char * argv [])
 		    ERROR_EXIT(line);
 	    }
 	}
-#ifdef __MINGW32__
+#ifdef _WIN32
 # undef line
 #endif
     }

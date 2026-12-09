@@ -24,6 +24,7 @@
 #include <errno.h>
 #include <limits.h>
 #include <io.h>
+#include <fcntl.h>
 #include <process.h>
 /* MinGW gets struct timeval from <time.h> */
 #include <winsock2.h>
@@ -86,6 +87,25 @@
 #ifndef O_ACCMODE
 # define O_ACCMODE (O_RDONLY|O_WRONLY|O_RDWR)
 #endif
+
+/* Open Watcom's spawnve() neither keeps argv[0] nor passes file
+ * descriptors other than 0-2 to the child:  use a replacement that
+ * behaves like MSVCRT's (see watcom/watcom_compat-win32.c). */
+#define spawnve bb_watcom_spawnve
+
+/* Unlike MSVCRT's, Open Watcom's _open_osfhandle() ignores _fmode and
+ * opens in text mode unless told otherwise. */
+static inline int bb_watcom_open_osfhandle(intptr_t h, int flags)
+{
+	if (!(flags & O_TEXT))
+		flags |= O_BINARY;
+	return _open_osfhandle(h, flags);
+}
+#define _open_osfhandle(h, f) bb_watcom_open_osfhandle(h, f)
+intptr_t bb_watcom_spawnve(int mode, const char *path,
+		char *const *argv, char *const *envp);
+void bb_watcom_inherit_fds(void);
+char *bb_watcom_argv0(char *argv0);
 
 #ifndef P_DETACH
 # define P_DETACH _P_DETACH

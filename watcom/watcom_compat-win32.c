@@ -39,3 +39,238 @@ int ftruncate(int fd, off64_t length)
 	SetFilePointerEx(h, pos, NULL, FILE_BEGIN);
 	return 0;
 }
+
+/*
+ * Process creation compatible with MSVCRT's spawnve():
+ *
+ * - the command line is argv[] joined with spaces (the caller has
+ *   already quoted the arguments), argv[0] included;
+ * - the file descriptor table is passed to the child in
+ *   STARTUPINFO.lpReserved2, in the format MSVCRT uses:  an int count,
+ *   count flag bytes, then count HANDLEs.  Children built with MSVCRT
+ *   pick this up themselves, children built with Open Watcom do so in
+ *   bb_watcom_inherit_fds().
+ */
+#define FD_FOPEN   0x01
+#define FD_FPIPE   0x08
+#define FD_FAPPEND 0x20
+#define FD_FDEV    0x40
+#define FD_FTEXT   0x80
+#define MAX_INHERIT_FDS 256
+
+static int win_error_to_errno(DWORD err)
+{
+	switch (err) {
+	case ERROR_FILE_NOT_FOUND:
+	case ERROR_PATH_NOT_FOUND:
+	case ERROR_INVALID_DRIVE:
+	case ERROR_BAD_PATHNAME:
+		return ENOENT;
+	case ERROR_ACCESS_DENIED:
+		return EACCES;
+	case ERROR_BAD_EXE_FORMAT:
+	case ERROR_EXE_MARKED_INVALID:
+		return ENOEXEC;
+	case ERROR_NOT_ENOUGH_MEMORY:
+	case ERROR_OUTOFMEMORY:
+		return ENOMEM;
+	case ERROR_FILENAME_EXCED_RANGE:
+		return E2BIG;
+	}
+	return EINVAL;
+}
+
+static HANDLE fd_handle(int fd)
+{
+	HANDLE h = (HANDLE)_get_osfhandle(fd);
+	DWORD flags;
+
+	if (h == INVALID_HANDLE_VALUE || h == NULL)
+		return INVALID_HANDLE_VALUE;
+	/* only pass handles the child can actually inherit */
+	if (!GetHandleInformation(h, &flags) || !(flags & HANDLE_FLAG_INHERIT))
+		return INVALID_HANDLE_VALUE;
+	return h;
+}
+
+intptr_t bb_watcom_spawnve(int mode, const char *path,
+		char *const *argv, char *const *envp)
+{
+	STARTUPINFOA si;
+	PROCESS_INFORMATION pi;
+	char *cmdline, *envblock = NULL, *p;
+	unsigned char *fdinfo;
+	size_t len;
+	int i, count;
+	DWORD creation = 0;
+	BOOL ok;
+
+	/* command line */
+	len = 1;
+	for (i = 0; argv[i]; i++)
+		len += strlen(argv[i]) + 1;
+	cmdline = xmalloc(len);
+	p = cmdline;
+	for (i = 0; argv[i]; i++) {
+		if (i)
+			*p++ = ' ';
+		p = stpcpy(p, argv[i]);
+	}
+	*p = '\0';
+
+	/* environment block: "a=b\0c=d\0\0" */
+	if (envp) {
+		len = 1;
+		for (i = 0; envp[i]; i++)
+			len += strlen(envp[i]) + 1;
+		envblock = p = xmalloc(len + 1);
+		for (i = 0; envp[i]; i++)
+			p = stpcpy(p, envp[i]) + 1;
+		*p++ = '\0';
+		*p = '\0';
+	}
+
+	/* file descriptor table */
+	for (count = MAX_INHERIT_FDS; count > 0; count--)
+		if (fd_handle(count - 1) != INVALID_HANDLE_VALUE)
+			break;
+	if (count < 3)
+		count = 3;
+	len = sizeof(int) + count * (1 + sizeof(HANDLE));
+	fdinfo = xzalloc(len);
+	memcpy(fdinfo, &count, sizeof(int));
+	for (i = 0; i < count; i++) {
+		HANDLE h = fd_handle(i);
+		unsigned char flags = 0;
+
+		if (h != INVALID_HANDLE_VALUE) {
+			DWORD type = GetFileType(h);
+			flags = FD_FOPEN;
+			if (type == FILE_TYPE_PIPE)
+				flags |= FD_FPIPE;
+			else if (type == FILE_TYPE_CHAR)
+				flags |= FD_FDEV;
+			if (setmode(i, O_BINARY) == O_TEXT) {
+				setmode(i, O_TEXT);
+				flags |= FD_FTEXT;
+			}
+		}
+		fdinfo[sizeof(int) + i] = flags;
+		memcpy(fdinfo + sizeof(int) + count + i * sizeof(HANDLE),
+				&h, sizeof(HANDLE));
+	}
+
+	memset(&si, 0, sizeof(si));
+	si.cb = sizeof(si);
+	si.cbReserved2 = (WORD)len;
+	si.lpReserved2 = (LPBYTE)fdinfo;
+	si.dwFlags = STARTF_USESTDHANDLES;
+	si.hStdInput = (HANDLE)_get_osfhandle(0);
+	si.hStdOutput = (HANDLE)_get_osfhandle(1);
+	si.hStdError = (HANDLE)_get_osfhandle(2);
+
+	if (mode == P_DETACH)
+		creation |= DETACHED_PROCESS;
+
+	ok = CreateProcessA(path, cmdline, NULL, NULL, TRUE, creation,
+				envblock, NULL, &si, &pi);
+	if (!ok)
+		errno = win_error_to_errno(GetLastError());
+	free(cmdline);
+	free(envblock);
+	free(fdinfo);
+	if (!ok)
+		return -1;
+
+	CloseHandle(pi.hThread);
+	if (mode == P_NOWAIT || mode == P_NOWAITO)
+		return (intptr_t)pi.hProcess;
+	if (mode == P_DETACH) {
+		CloseHandle(pi.hProcess);
+		return 0;
+	}
+	{
+		/* P_WAIT and P_OVERLAY */
+		DWORD code = 0;
+		WaitForSingleObject(pi.hProcess, INFINITE);
+		GetExitCodeProcess(pi.hProcess, &code);
+		CloseHandle(pi.hProcess);
+		if (mode == P_OVERLAY)
+			exit(code);
+		return code;
+	}
+}
+
+/* Recreate the file descriptors (>= 3) a parent passed in lpReserved2 */
+void bb_watcom_inherit_fds(void)
+{
+	STARTUPINFOA si;
+	unsigned char *info;
+	int count, fd;
+
+	/* binmode.obj sets the default for files we open, but the
+	 * standard streams are set up before it takes effect */
+	setmode(0, O_BINARY);
+	setmode(1, O_BINARY);
+	setmode(2, O_BINARY);
+
+	GetStartupInfoA(&si);
+	if (!si.lpReserved2 || si.cbReserved2 < sizeof(int))
+		return;
+	info = si.lpReserved2;
+	memcpy(&count, info, sizeof(int));
+	if (count <= 3 || count > MAX_INHERIT_FDS * 8
+	 || si.cbReserved2 < sizeof(int) + count * (1 + sizeof(HANDLE)))
+		return;
+
+	for (fd = 3; fd < count; fd++) {
+		unsigned char flags = info[sizeof(int) + fd];
+		HANDLE h;
+		int newfd;
+
+		memcpy(&h, info + sizeof(int) + count + fd * sizeof(HANDLE),
+				sizeof(HANDLE));
+		if (!(flags & FD_FOPEN) || h == INVALID_HANDLE_VALUE || h == NULL)
+			continue;
+		if ((HANDLE)_get_osfhandle(fd) != INVALID_HANDLE_VALUE)
+			continue; /* already in use */
+		/* MSVCRT doesn't say which way the handle goes: allow both */
+		newfd = _open_osfhandle((intptr_t)h, O_RDWR |
+				((flags & FD_FTEXT) ? O_TEXT : O_BINARY) |
+				((flags & FD_FAPPEND) ? O_APPEND : 0));
+		if (newfd < 0 || newfd == fd)
+			continue;
+		dup2(newfd, fd);
+		close(newfd);
+	}
+}
+
+/*
+ * Open Watcom's startup code sets argv[0] to the module's path, but
+ * busybox needs the name it was run as (e.g. "sh" when a shell spawns
+ * a subshell):  take it from the command line instead.
+ */
+char *bb_watcom_argv0(char *argv0)
+{
+	const char *cmd = GetCommandLineA();
+	const char *start, *end;
+	char *name;
+
+	if (!cmd)
+		return argv0;
+	while (*cmd == ' ' || *cmd == '\t')
+		cmd++;
+	if (*cmd == '"') {
+		start = ++cmd;
+		end = strchr(start, '"');
+		if (!end)
+			end = start + strlen(start);
+	} else {
+		start = cmd;
+		end = start + strcspn(start, " \t");
+	}
+	if (end == start)
+		return argv0;
+	name = xstrndup(start, end - start);
+	return name;
+}
