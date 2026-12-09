@@ -1,0 +1,284 @@
+#!/bin/sh
+#
+# Run Microsoft's build tools with the GCC/binutils style command lines
+# that kbuild uses.
+#
+#   msvc cc   ARGS    compiler          (cl.exe)
+#   msvc ar   ARGS    librarian         (lib.exe)
+#   msvc link ARGS    linker            (link.exe)
+#   msvc rc   ARGS    resource compiler (rc.exe), windres style
+#
+# Options kbuild passes in GCC form (-c, -o, -E, -I, -D, -U, -include,
+# -MD/-MF/-Wp,-MD,FILE, -l, -L) are translated.  Anything else that
+# starts with '-' is passed on unchanged, so cl.exe options can be given
+# in their '-' form (-O1, -W3, -std:c17, ...).
+#
+# The tools are found on the PATH, as set up by a Visual Studio
+# developer command prompt.  These variables change that:
+#
+#   MSVC_CL, MSVC_LIB, MSVC_LINK, MSVC_RC
+#       the commands to run, default cl.exe, lib.exe, link.exe, rc.exe
+#       (clang-cl, llvm-lib, lld-link and llvm-rc work too)
+#   MSVC_WINE
+#       a command, such as wine64, to run tools whose name ends in .exe
+#       with.  Absolute Unix paths given to them are converted to
+#       Z:\... paths and back again in dependency files.
+#   MSVC_SHOWINCLUDES
+#       the prefix cl.exe's /showIncludes option puts before each header
+#       name, default "Note: including file:".  It is translated in
+#       non-English versions of Visual Studio.
+#
+
+set -f
+
+tool=$1
+shift || { echo "usage: $0 cc|ar|link|rc ARGS" >&2; exit 2; }
+
+: ${MSVC_SHOWINCLUDES:=Note: including file:}
+
+# run a tool, possibly with Wine
+run() {
+	case $1 in
+	*.exe|*.EXE)
+		if [ -n "$MSVC_WINE" ]; then
+			$MSVC_WINE "$@"
+			return
+		fi
+		;;
+	esac
+	"$@"
+}
+
+# does the tool for this command need Windows paths?
+need_winpath() {
+	case $1 in
+	*.exe|*.EXE)	[ -n "$MSVC_WINE" ] ;;
+	*)		false ;;
+	esac
+}
+
+# convert an absolute Unix path for Wine
+wp() {
+	if [ -n "$winpath" ]; then
+		case $1 in
+		/*)	printf 'Z:%s' "$1" | tr / '\\'; return ;;
+		esac
+	fi
+	printf '%s' "$1"
+}
+
+# collect arguments, safely quoted, for eval
+args=
+add() {
+	for a; do
+		args="$args '$(printf '%s' "$a" | sed "s/'/'\\\\''/g")'"
+	done
+}
+
+# Is FILE an empty archive (as made for a directory without objects)?
+empty_archive() {
+	[ "$(wc -c < "$1" 2>/dev/null)" = 8 ] && [ "$(head -c 8 "$1")" = '!<arch>' ]
+}
+
+# Is FILE a compiled resource file (.res)?  Its first entry is empty:
+# 00 00 00 00 20 00 00 00 ff ff 00 00 ff ff 00 00
+is_res() {
+	[ "$(head -c 16 "$1" 2>/dev/null | od -An -tx1 | tr -d ' \n')" = \
+		0000000020000000ffff0000ffff0000 ]
+}
+
+case $tool in
+cc)
+	cmd=${MSVC_CL:-cl.exe}
+	need_winpath $cmd && winpath=1 || winpath=
+	out= dep= md= src= compile= pre= skipsrc= skipobj=
+	# Find the source and object files first.  kbuild adds the
+	# source's own directory to the include path:  leave that out,
+	# as cl.exe searches it for #include "..." anyway, and otherwise
+	# a header such as shell/math.h hides the system's <math.h> from
+	# the Windows SDK headers that include it.
+	prev=
+	for a; do
+		case $prev in
+		-o)	srcobj=$a ;;
+		esac
+		case $a in
+		*.c)	srcdir=$(dirname "$a") ;;
+		esac
+		prev=$a
+	done
+	objdir=$(dirname "${srcobj:-.}")
+	while [ $# -gt 0 ]; do
+		case $1 in
+		-c)		compile=1 ;;
+		-E)		pre=1; add -E ;;
+		-o)		out=$2; shift ;;
+		-o*)		out=${1#-o} ;;
+		-MD)		md=1 ;;
+		-MF)		dep=$2; shift ;;
+		-Wp,-MD,*)	md=1; dep=${1#-Wp,-MD,} ;;
+		-I)		a="-I$2"; shift 2; set -- "$a" "$@"; continue ;;
+		-I*)		# only kbuild's (first) one for the directory
+				case ${1#-I} in
+				"$srcdir")	[ -n "$skipsrc" ] &&
+						add "-I$(wp "${1#-I}")"
+						skipsrc=1 ;;
+				"$objdir")	[ -n "$skipobj" ] &&
+						add "-I$(wp "${1#-I}")"
+						skipobj=1 ;;
+				*)		add "-I$(wp "${1#-I}")" ;;
+				esac
+				;;
+		-include)	# cl.exe looks for it like an #include "...",
+				# not relative to the current directory
+				case $2 in
+				/*|[A-Za-z]:*)	add "-FI$(wp "$2")" ;;
+				*)		add "-FI$(wp "$PWD/$2")" ;;
+				esac
+				shift ;;
+		-D|-U)		add "$1$2"; shift ;;
+		-std=*|-pipe|-g|-g[0-9]|-W[a-z]*-*|-Wno-*|-Wp,*)
+				;;	# GCC options, ignore
+		-*)		add "$1" ;;
+		*)		src="$1"; add "$(wp "$1")" ;;
+		esac
+		shift
+	done
+	if [ -n "$compile" ]; then
+		[ -n "$out" ] && add "-Fo$(wp "$out")"
+		add -c
+	elif [ -n "$pre" ]; then
+		[ -n "$out" ] && add "-Fi$(wp "$out")" -P
+	else
+		[ -n "$out" ] && add "-Fe$(wp "$out")"
+	fi
+
+	if [ -z "$md" ] || [ -z "$compile" ]; then
+		eval run $cmd -nologo $args
+		exit
+	fi
+
+	# Write a dependency file from /showIncludes.  cl.exe writes the
+	# header names, its diagnostics and the name of the source file
+	# to stdout.
+	[ -n "$dep" ] || dep=${out%.*}.d
+	tmp=$dep.out
+	eval run $cmd -nologo -showIncludes $args > "$tmp"
+	status=$?
+	tr -d '\r' < "$tmp" | awk -v pfx="$MSVC_SHOWINCLUDES" \
+		-v base="${src##*/}" -v dep="$dep" -v out="$out" -v src="$src" \
+		-v winpath="$winpath" '
+		BEGIN { printf("%s: %s", out, src) > dep }
+		index($0, pfx) == 1 {
+			f = substr($0, length(pfx) + 1)
+			sub(/^ */, "", f)
+			gsub(/\\/, "/", f)
+			if (winpath && f ~ /^[Zz]:\//)
+				f = substr(f, 3)
+			if (!(f in seen)) {
+				seen[f] = 1
+				printf(" \\\n  %s", f) > dep
+			}
+			next
+		}
+		$0 == base { next }
+		{ print }
+		END { print "" > dep }
+	'
+	rm -f "$tmp"
+	[ $status = 0 ] || rm -f "$dep"
+	exit $status
+	;;
+
+ar)
+	cmd=${MSVC_LIB:-lib.exe}
+	need_winpath $cmd && winpath=1 || winpath=
+	# kbuild:  ar [EXTRA_ARFLAGS] rcs ARCHIVE [OBJECTS...]
+	while [ $# -gt 0 ]; do
+		case $1 in
+		-*)	;;
+		*)	break ;;
+		esac
+		shift
+	done
+	shift	# the operation, "rcs"
+	lib=$1
+	shift || { echo "msvc ar: no archive" >&2; exit 2; }
+	rm -f "$lib"
+	if [ $# = 0 ]; then
+		# lib.exe can't make an empty library:  leave an empty
+		# archive, which 'msvc link' skips
+		printf '!<arch>\n' > "$lib"
+		exit
+	fi
+	for o; do
+		add "$(wp "$o")"
+	done
+	eval run $cmd -nologo "'-OUT:$(wp "$lib")'" $args
+	;;
+
+link)
+	cmd=${MSVC_LINK:-link.exe}
+	need_winpath $cmd && winpath=1 || winpath=
+	out=
+	tmpres=
+	while [ $# -gt 0 ]; do
+		case $1 in
+		-o)	out=$2; shift ;;
+		-l)	add "$2.lib"; shift ;;
+		-l*)	add "${1#-l}.lib" ;;
+		-L)	add "-LIBPATH:$(wp "$2")"; shift ;;
+		-L*)	add "-LIBPATH:$(wp "${1#-L}")" ;;
+		-*)	add "$1" ;;
+		*)
+			if empty_archive "$1"; then
+				:
+			elif is_res "$1"; then
+				# link.exe only takes resources from .res files
+				tmpres="$tmpres ${1%.*}.res"
+				cp "$1" "${1%.*}.res"
+				add "$(wp "${1%.*}.res")"
+			else
+				add "$(wp "$1")"
+			fi
+			;;
+		esac
+		shift
+	done
+	[ -n "$out" ] && add "-OUT:$(wp "$out")"
+	eval run $cmd -nologo $args
+	status=$?
+	[ -n "$tmpres" ] && rm -f $tmpres
+	exit $status
+	;;
+
+rc)
+	cmd=${MSVC_RC:-rc.exe}
+	need_winpath $cmd && winpath=1 || winpath=
+	out= src=
+	while [ $# -gt 0 ]; do
+		case $1 in
+		-o)		out=$2; shift ;;
+		-I)		add "-I$(wp "$2")"; shift ;;
+		-I*)		add "-I$(wp "${1#-I}")" ;;
+		--include-dir=*) add "-I$(wp "${1#--include-dir=}")" ;;
+		-D)		add "-D$2"; shift ;;
+		-*)		add "$1" ;;
+		*)		# windres:  INPUT [OUTPUT]
+				if [ -z "$src" ]; then
+					src=$1
+				else
+					out=$1
+				fi
+				;;
+		esac
+		shift
+	done
+	eval run $cmd -nologo "'-fo$(wp "$out")'" $args "'$(wp "$src")'"
+	;;
+
+*)
+	echo "msvc: unknown tool '$tool'" >&2
+	exit 2
+	;;
+esac

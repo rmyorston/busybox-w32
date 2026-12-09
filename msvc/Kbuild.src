@@ -1,0 +1,12 @@
+# Makefile for busybox
+#
+# Compatibility code for building with Microsoft Visual C++.
+# (Uses lib-$(CONFIG_...) so that an empty lib.a is still made for
+# other compilers, as the top-level Makefile always links msvc/.)
+#
+# Licensed under GPLv2, see file LICENSE in this source tree.
+
+lib-y:=
+
+lib-$(CONFIG_COMPILER_MSVC) += getopt.o
+lib-$(CONFIG_COMPILER_MSVC) += msvc_compat.o

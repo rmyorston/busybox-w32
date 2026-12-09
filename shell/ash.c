@@ -8577,7 +8577,7 @@ subevalvar(char *start, char *str, int strloc,
 		char *colon;
 		char *vstr;
 
-		loc = vstr = stackblock() + strloc;
+		loc = vstr = (char *)stackblock() + strloc;
 
 		/* Read POS in ${var:POS:LEN} */
 		colon = strchr(loc, ':');

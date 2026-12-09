@@ -34,7 +34,7 @@ extern const uint8_t applet_install_loc[] ALIGN1;
 #endif
 
 #if ENABLE_FEATURE_INSTALLER
-# if !defined(__WATCOMC__)
+# if !BB_NO_GNU_C
 #define APPLET_INSTALL_LOC(i) ({ \
 	unsigned v = (i); \
 	if (v & 1) v = applet_install_loc[v/2] >> 4; \

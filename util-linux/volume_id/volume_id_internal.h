@@ -248,8 +248,8 @@ int FAST_FUNC volume_id_probe_ubifs(struct volume_id *id /*,uint64_t off*/);
 
 POP_SAVED_FUNCTION_VISIBILITY
 
-#if defined(__WATCOMC__)
-/* Open Watcom ignores __attribute__((packed)):  pack the on-disk
+#if BB_NO_GNU_C
+/* __attribute__((packed)) is ignored:  pack the on-disk
  * structures that the filesystem probes define after this point. */
 # pragma pack(push, 1)
 #endif

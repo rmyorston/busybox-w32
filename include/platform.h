@@ -8,7 +8,8 @@
 #define BB_PLATFORM_H 1
 
 #if ENABLE_PLATFORM_MINGW32
-# if !defined(__MINGW32__) && !(defined(__WATCOMC__) && defined(__NT__))
+# if !defined(__MINGW32__) && !(defined(__WATCOMC__) && defined(__NT__)) \
+  && !defined(_MSC_VER)
    /* HOSTCC is called */
 #  undef ENABLE_PLATFORM_MINGW32
 # else
@@ -30,6 +31,15 @@
 		((__GNUC__ << 16) + __GNUC_MINOR__ >= ((maj) << 16) + (min))
 #else
 # define __GNUC_PREREQ(maj, min) 0
+#endif
+
+/* Open Watcom and Microsoft's compiler lack GNU C extensions that busybox
+ * otherwise uses:  statement expressions, typeof, variable length arrays,
+ * inline asm and __attribute__ (including packed structures). */
+#if defined(__WATCOMC__) || defined(_MSC_VER)
+# define BB_NO_GNU_C 1
+#else
+# define BB_NO_GNU_C 0
 #endif
 
 /* __restrict is known in EGCS 1.2 and above. */
@@ -309,12 +319,12 @@ typedef uint64_t bb__aliased_uint64_t FIX_ALIASING;
 #endif
 
 /* Unaligned, fixed-endian accessors */
-#if !defined(__WATCOMC__)
+#if !BB_NO_GNU_C
 #define get_unaligned_le16(buf) ({ uint16_t v; move_from_unaligned16(v, buf); SWAP_LE16(v); })
 #define get_unaligned_le32(buf) ({ uint32_t v; move_from_unaligned32(v, buf); SWAP_LE32(v); })
 #define get_unaligned_be32(buf) ({ uint32_t v; move_from_unaligned32(v, buf); SWAP_BE32(v); })
 #else
-/* Open Watcom doesn't support statement expressions */
+/* no statement expressions */
 #include <string.h> /* memcpy */
 static inline uint16_t bb_get_unaligned_le16(const void *buf)
 {
@@ -344,17 +354,17 @@ static inline uint32_t bb_get_unaligned_be32(const void *buf)
 /* unxz needs an aligned fixed-endian accessor.
  * (however, the compiler does not realize it's aligned, the cast is still necessary)
  */
-#if !defined(__WATCOMC__)
+#if !BB_NO_GNU_C
 #define get_le32(u32p) ({ uint32_t v = *(bb__aliased_uint32_t*)(u32p); SWAP_LE32(v); })
 #else
 #define get_le32(u32p) get_unaligned_le32(u32p)
 #endif
 
 
-/* Variable length arrays.  Open Watcom doesn't support them:  use alloca.
- * Don't use sizeof() on the array.
+/* Variable length arrays.  Open Watcom and MSVC don't support them:  use
+ * alloca.  Don't use sizeof() on the array.
  */
-#if defined(__WATCOMC__)
+#if BB_NO_GNU_C
 # include <malloc.h>
 # define BB_VLA(type, name, n) type *name = alloca((n) * sizeof(type))
 #else
@@ -548,6 +558,12 @@ typedef unsigned smalluint;
 # undef HAVE_PRINTF_PERCENTM
 #endif
 
+#if defined(_MSC_VER) && ENABLE_PLATFORM_MINGW32
+/* MSVC:  in addition to the MinGW settings above */
+# undef HAVE_MEMPCPY
+# undef HAVE_USLEEP
+#endif
+
 #if defined(__WATCOMC__) && ENABLE_PLATFORM_MINGW32
 /* Open Watcom on Windows:  in addition to the MinGW settings above */
 # undef HAVE_MEMPCPY
@@ -719,7 +735,7 @@ extern char *stpncpy(char *p, const char *to_add, size_t n) FAST_FUNC;
 #define mempcpy bb__mempcpy
 static ALWAYS_INLINE void *mempcpy(void *dest, const void *src, size_t len)
 {
-	return memcpy(dest, src, len) + len;
+	return (char *)memcpy(dest, src, len) + len;
 }
 #endif
 

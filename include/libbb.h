@@ -17,6 +17,9 @@
 #  include "watcom_linux.h"
 # endif
 #endif
+#if defined(_MSC_VER)
+# include "msvc_win32.h"
+#endif
 
 #if ENABLE_PLATFORM_MINGW32
 /* We have our own nanosleep(), clock_gettime() and clock_settime(). */
@@ -2803,6 +2806,9 @@ extern struct globals *BB_GLOBAL_CONST ptr_to_globals;
 /* Open Watcom has no inline asm memory clobber.  It doesn't need one:
  * it won't cache the value of a const global across a store to it. */
 # define barrier() ((void)0)
+#elif defined(_MSC_VER)
+# include <intrin.h>
+# define barrier() _ReadWriteBarrier()
 #else
 # define barrier() asm volatile ("":::"memory")
 #endif
@@ -2953,7 +2959,7 @@ do { \
 #define isupper(a) ((unsigned char)((a) - 'A') <= ('Z' - 'A'))
 #define islower(a) ((unsigned char)((a) - 'a') <= ('z' - 'a'))
 #define isalpha(a) ((unsigned char)(((a)|0x20) - 'a') <= ('z' - 'a'))
-#ifndef __WATCOMC__
+#if !BB_NO_GNU_C
 #define isblank(a) ({ unsigned char bb__isblank = (a); bb__isblank == ' ' || bb__isblank == '\t'; })
 #define iscntrl(a) ({ unsigned char bb__iscntrl = (a); bb__iscntrl < ' ' || bb__iscntrl == 0x7f; })
 /* In POSIX/C locale isspace is only these chars: "\t\n\v\f\r" and space.

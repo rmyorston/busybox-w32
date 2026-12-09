@@ -31,6 +31,9 @@
 #include <stdlib.h>
 #include <stdarg.h>
 #include <getopt.h>
+#if defined(__WATCOMC__) || defined(_MSC_VER)
+#include <malloc.h>
+#endif
 
 #ifdef __WATCOMC__
 #define __inline__   /* nothing */
@@ -509,11 +512,11 @@ int getopt_parse( int mode, getopt_std_args, ... )
     /*
      * we use `this_arg' to store these temporarily.
      */
-#ifndef __WATCOMC__
+#if !defined(__WATCOMC__) && !defined(_MSC_VER)
     CHAR *this_arg[optspan];
 #else
-    /* we just assume something here for a static array */
-    CHAR *this_arg[80];
+    /* no variable length arrays */
+    CHAR **this_arg = alloca(optspan * sizeof(CHAR *));
 #endif
     /*
      * we cannot manipulate `argv' directly, since the `getopt'

@@ -23,9 +23,17 @@ config PLATFORM_MINGW32
 
 endchoice
 
+choice
+	prompt "Compiler"
+	default COMPILER_GCC
+	help
+	  The C compiler busybox is built with
+
+config COMPILER_GCC
+	bool "GCC or clang"
+
 config COMPILER_WATCOM
-	bool "Build with Open Watcom (experimental)"
-	default n
+	bool "Open Watcom (experimental)"
 	help
 	Build busybox with the Open Watcom v2 C compiler instead of GCC
 	or clang.  This is experimental:  not all applets build or work.
@@ -34,6 +42,21 @@ config COMPILER_WATCOM
 	With the POSIX platform this builds a 32-bit Linux binary.
 
 	See watcom/README for details.
+
+config COMPILER_MSVC
+	bool "Microsoft Visual C++ (experimental)"
+	depends on PLATFORM_MINGW32
+	help
+	Build busybox with Microsoft's C compiler (cl.exe) instead of GCC
+	or clang.  This is experimental.
+
+	Whether a 32-bit or 64-bit binary is built depends on the MSVC
+	environment, as set up by Visual Studio's developer command
+	prompts.
+
+	See msvc/README for details.
+
+endchoice
 
 menu "Settings"
 

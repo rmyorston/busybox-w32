@@ -568,6 +568,7 @@ libs-y		:= \
 		sysklogd/ \
 		util-linux/ \
 		util-linux/volume_id/ \
+		msvc/ \
 		watcom/ \
 		win32/ \
 
@@ -692,6 +693,10 @@ ifeq ($(CONFIG_COMPILER_WATCOM),y)
       $(foreach l,$(WLINK_LIBS),library $(l)) \
       $(WLINK_DIRECTIVES) \
       $(if $(CONFIG_FEATURE_RESOURCES),option resource=win32/resources/resources.o)
+else ifeq ($(CONFIG_COMPILER_MSVC),y)
+      cmd_busybox__ ?= $(LD) -o $@ $(LDFLAGS) $(EXTRA_LDFLAGS) \
+      $(if $(CONFIG_DEBUG),-DEBUG) -MAP:$@.map \
+      $(core-y) $(libs-y) $(addprefix -l,$(LDLIBS))
 else
       cmd_busybox__ ?= $(srctree)/scripts/trylink \
       "$@" \

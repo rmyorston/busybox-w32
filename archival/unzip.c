@@ -100,8 +100,8 @@ enum {
 
 #define ZIP_HEADER_LEN 26
 
-#ifdef __WATCOMC__
-/* Open Watcom ignores PACKED */
+#if BB_NO_GNU_C
+/* PACKED is ignored */
 # pragma pack(push, 1)
 #endif
 typedef union {
@@ -195,7 +195,7 @@ typedef union {
 		/* archive comment follows */
 	} fmt PACKED;
 } cde_t;
-#ifdef __WATCOMC__
+#if BB_NO_GNU_C
 # pragma pack(pop)
 #endif
 
