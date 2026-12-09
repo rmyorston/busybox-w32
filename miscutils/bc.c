@@ -621,20 +621,19 @@ enum {
 // - 0 element indicates this condition. 1 means "this token is to be eaten
 // as part of the expression", it can then still be determined to be invalid
 // by later processing.
-enum {
+// A macro, not an enum:  an enum constant is an int in standard C, and
+// only GNU C allows one this big.
 #define EXBITS(a,b,c,d,e,f,g,h) \
 	((uint64_t)((a << 0)+(b << 1)+(c << 2)+(d << 3)+(e << 4)+(f << 5)+(g << 6)+(h << 7)))
-	BC_PARSE_EXPRS_BITS = 0              // corresponding BC_LEX_xyz:
-	+ (EXBITS(0,0,0,0,0,1,1,1) << (0*8)) //  0: EOF    INVAL  NL     WS     STR    NAME   NUM    -
-	+ (EXBITS(1,1,1,1,1,1,1,1) << (1*8)) //  8: ==     <=     >=     !=     <      >      ^      *
-	+ (EXBITS(1,1,1,1,1,1,1,1) << (2*8)) // 16: /      %      +      -      !      ||     &&     ^=
-	+ (EXBITS(1,1,1,1,1,1,1,1) << (3*8)) // 24: *=     /=     %=     +=     -=     =      ++     --
-	+ (EXBITS(1,1,0,0,0,0,0,0) << (4*8)) // 32: (      )      [      ,      ]      {      ;      }
-	+ (EXBITS(0,0,0,0,0,0,0,1) << (5*8)) // 40: auto   break  cont   define else   for    halt   ibase
-	+ (EXBITS(1,0,1,1,0,0,0,1) << (6*8)) // 48: obase  if     last   length limits print  quit   read
-	+ (EXBITS(0,1,1,0,0,0,0,0) << (7*8)) // 56: return scale  sqrt   while
-#undef EXBITS
-};
+#define BC_PARSE_EXPRS_BITS (0          /* corresponding BC_LEX_xyz: */ \
+	+ (EXBITS(0,0,0,0,0,1,1,1) << (0*8)) /*  0: EOF    INVAL  NL     WS     STR    NAME   NUM    - */ \
+	+ (EXBITS(1,1,1,1,1,1,1,1) << (1*8)) /*  8: ==     <=     >=     !=     <      >      ^      * */ \
+	+ (EXBITS(1,1,1,1,1,1,1,1) << (2*8)) /* 16: /      %      +      -      !      ||     &&     ^= */ \
+	+ (EXBITS(1,1,1,1,1,1,1,1) << (3*8)) /* 24: *=     /=     %=     +=     -=     =      ++     -- */ \
+	+ (EXBITS(1,1,0,0,0,0,0,0) << (4*8)) /* 32: (      )      [      ,      ]      {      ;      } */ \
+	+ (EXBITS(0,0,0,0,0,0,0,1) << (5*8)) /* 40: auto   break  cont   define else   for    halt   ibase */ \
+	+ (EXBITS(1,0,1,1,0,0,0,1) << (6*8)) /* 48: obase  if     last   length limits print  quit   read */ \
+	+ (EXBITS(0,1,1,0,0,0,0,0) << (7*8))) /* 56: return scale  sqrt   while */
 static ALWAYS_INLINE long lex_allowed_in_bc_expr(unsigned i)
 {
 #if ULONG_MAX > 0xffffffff
