@@ -17,7 +17,7 @@ Open Watcom" in the top menu of menuconfig).  The version string gets a
 "-watcom" suffix.
 
 Tested with Open Watcom C 2.0 beta (Current-build snapshot, December
-2026) on an x86-64 Linux host.
+2026), on an x86-64 Linux host and natively on Windows (under Wine).
 
 
 Building on a Linux host
@@ -40,11 +40,49 @@ also needed.  Out-of-tree builds are recommended:
 The result is busybox.exe (Windows) or busybox (Linux).  A wlink map
 file is written next to it (busybox.exe.map / busybox.map).
 
+On a host without gcc, Open Watcom can build the helper programs as
+well:  add HOST_COMPILER=owcc to both make commands.
+
 The defconfigs are:
 
   watcom386_win32_defconfig   mingw32_defconfig + COMPILER_WATCOM
   watcom386_linux_defconfig   defconfig + COMPILER_WATCOM, minus the
                               applets that don't build (see below)
+
+
+Building natively on Windows
+----------------------------
+
+Besides Open Watcom, this needs GNU make for Windows and a busybox-w32
+binary (any build, e.g. one from https://frippery.org/busybox/, or one
+built with Open Watcom) to provide sh and the usual utilities.  Open
+Watcom builds the helper programs too, so no gcc is needed.
+
+Set up Open Watcom's environment, e.g. for an installation in C:\WATCOM:
+
+    set WATCOM=C:\WATCOM
+    set INCLUDE=%WATCOM%\h;%WATCOM%\h\nt
+    set PATH=%WATCOM%\binnt64;%WATCOM%\binnt;%PATH%
+
+and make sure busybox's applets and make.exe can be found on the PATH
+(e.g. 'busybox --install C:\bb' and add C:\bb).  Then start busybox's
+shell and run GNU make from there:
+
+    busybox sh -l
+    cd /path/to/busybox-w32
+    make.exe HOST_COMPILER=owcc watcom386_win32_defconfig
+    make.exe HOST_COMPILER=owcc
+
+Two things to watch for:
+
+  * Run make from inside busybox sh, not directly from cmd.exe or
+    PowerShell.  busybox sh converts the names of variables it gets from
+    a Windows environment to upper case, which would turn the srctree
+    and objtree variables that make passes to its scripts into SRCTREE
+    and OBJTREE.  Once the shell has done this, the shells that make
+    starts don't do it again.
+  * Type make.exe, not make:  busybox has a make applet of its own,
+    which is preferred over an external make.
 
 
 How it works
@@ -86,10 +124,9 @@ General:
   * The GCC assembly versions of the SHA hashes are not used.
 
 Windows:
-  * Built and linked, but not yet tested on Windows (Wine could not be
-    used where this was developed).  Open Watcom's C library uses
-    different signal numbers from MSVCRT; this has not been looked at
-    yet.
+  * Only tested under Wine so far.
+  * Open Watcom's C library uses different signal numbers from MSVCRT;
+    this has not been looked at yet.
 
 Linux:
   * off_t is 32 bits, so CONFIG_LFS must be off (files > 2GB are not
@@ -114,9 +151,20 @@ Open Watcom C library bugs that are worked around:
   * strftime() lacks %k, %l, %P and %s.
 
 
+Open Watcom NT C library differences that are worked around:
+  * spawnve() replaces argv[0] with the program's path and passes only
+    file descriptors 0-2 to the child.  watcom_compat-win32.c has a
+    replacement that passes the descriptor table the way MSVCRT does
+    (STARTUPINFO.lpReserved2), and picks it up again at startup.
+  * argv[0] is set from the module path, not the command line.
+  * _open_osfhandle() ignores _fmode and opens in text mode;  standard
+    input/output are also in text mode.  binmode.obj is linked in and
+    everything is switched to binary mode.
+  * _vsnprintf(NULL, 0, ...) returns -1 instead of the needed length.
+  * time_t is unsigned.
+
+
 Ideas for the future
 --------------------
 
-  * Building natively on Windows with Open Watcom (needs Open Watcom as
-    HOSTCC for kconfig and the build helpers, or prebuilt helpers).
   * A DOS extender (DOS/4GW) target.
