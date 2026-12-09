@@ -85,6 +85,37 @@ Two things to watch for:
     which is preferred over an external make.
 
 
+Building with wmake only
+------------------------
+
+For the configuration in watcom386_win32_defconfig there's also a
+makefile for Open Watcom's own wmake, so that busybox can be built with
+nothing but Open Watcom:  no GNU make, no shell, no other tools.  From
+the top of the source tree, with Open Watcom set up as above:
+
+    wmake -f watcom/wmake/win32.mk
+
+The result is wbuild_win32\busybox.exe.  'wmake -f watcom/wmake/win32.mk
+clean' removes the wbuild_win32 directory.  The same makefile works with
+the Linux version of wmake.
+
+watcom/wmake/win32.mk and the headers in watcom/wmake/win32/ (the ones
+kbuild generates:  autoconf.h, the applet tables, the usage texts, ...)
+are made by watcom/mkwmake.sh from a completed kbuild build.  Run it
+again after changing the configuration or updating the sources, e.g.:
+
+    mkdir /tmp/bw && cd /tmp/bw
+    make -f /path/to/busybox-w32/Makefile KBUILD_SRC=/path/to/busybox-w32 \
+        watcom386_win32_defconfig
+    make
+    /path/to/busybox-w32/watcom/mkwmake.sh /tmp/bw
+
+The script works for any configuration with CONFIG_COMPILER_WATCOM,
+including the Linux one (it then writes watcom/wmake/linux.mk).  It
+needs a POSIX shell, sed and awk;  it has only been tried on Linux,
+but should work with busybox-w32 too.
+
+
 How it works
 ------------
 
