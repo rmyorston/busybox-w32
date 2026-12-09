@@ -596,7 +596,6 @@ static void vfork_compressor(int tar_fd, const char *gzip)
 	if (dos_tar_fd < 0)
 		bb_simple_perror_msg_and_die("dup");
 	xdup2(tmp, tar_fd);
-	bb_dos_tmpfd_moved(tmp, tar_fd);
 	close(tmp);
 }
 

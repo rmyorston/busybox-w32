@@ -124,7 +124,6 @@ void FAST_FUNC fork_transformer(int fd, const char *transform_prog)
 		xfunc_die();
 	xlseek(tmp, 0, SEEK_SET);
 	xdup2(tmp, fd);
-	bb_dos_tmpfd_moved(tmp, fd);
 	close(tmp);
 }
 #else

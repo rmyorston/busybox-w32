@@ -1322,7 +1322,7 @@ int main(int argc UNUSED_PARAM, char **argv)
 	argv = bb_watcom_argv(&argc, argv);
 #endif
 #if ENABLE_WATCOM_DOS
-	bb_dos_init(argv);
+	bb_dos_init(&argc, &argv);
 #endif
 
 	/* Tweak malloc for reduced memory consumption */

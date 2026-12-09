@@ -146,16 +146,38 @@ its own name, ignoring case and the .EXE.
 DOS has no processes running side by side, no pipes, no users and no
 terminal settings, and watcom386_dos_defconfig has only applets that
 manage without them:  file, text and archive tools (cat, cp, ls, find,
-grep, sed, awk, diff, sort, md5sum, tar, gzip, bzip2, unzip, ...).
-There's no shell yet.  What the compatibility layer does instead:
+grep, sed, awk, diff, sort, md5sum, tar, gzip, bzip2, unzip, xargs,
+...) and the hush shell ('busybox sh SCRIPT', or 'busybox sh' for a
+prompt).  What the compatibility layer does instead:
 
+  * fork() isn't possible, so hush uses its no-MMU code, which needs
+    only vfork().  vfork() is emulated with setjmp():  the "child" runs
+    inside the shell until it calls exec*() or _exit(), then the
+    shell's file descriptors 0-19 are put back and vfork() returns
+    again, this time in the parent, with a made-up process id.
+    waitpid() returns the child's saved exit status.
+  * exec*() runs the program to completion (spawnve) instead of
+    replacing the current one.  busybox itself is run again as
+    'busybox.exe APPLET ARGS';  when the arguments don't fit in DOS's
+    126 character command line, or contain characters COMMAND.COM
+    would mangle, they're passed in a temporary file with
+    --bb-args=FILE.  Scripts starting with #! are run with
+    'busybox sh', .BAT files with %COMSPEC% /C.
+  * pipe() is a temporary file:  the commands of a pipeline run one
+    after the other, each one's output complete before the next one
+    starts.  So a pipeline that never ends on its own (yes | head)
+    never ends on DOS either, and interactive pipelines don't work.
+    Command substitution and here documents use the same mechanism.
+  * /dev/null and /dev/tty are the NUL and CON devices;  reading
+    /dev/null gives an empty file.
   * Compressed archives (tar -z/-j/-J, unzip of compressed members) are
     decompressed into a temporary file rather than through a pipe;
     compressing (tar -cz) writes the archive to a temporary file and
     then runs 'busybox gzip' (or bzip2) on it.  Temporary files go in
     %TMP%, %TEMP% or the current directory and are deleted at exit.
-  * exec*() runs the program to completion and exits with its status;
-    popen() uses a temporary file.
+  * Outside the shell's vfork(), exec*() runs the program to
+    completion and exits with its status;  popen() uses a temporary
+    file.
   * Every file belongs to root (uid 0), the only user.  stat() makes up
     an inode number from the full path, so that two names for the same
     file are recognised.
@@ -170,8 +192,11 @@ There's no shell yet.  What the compatibility layer does instead:
   * COMMAND.COM can't redirect stderr:  with BB_STDERR=FILE set, error
     messages are appended to FILE.
 
+There are no background jobs (&), no job control and no command line
+editing in the shell, and signals other than Ctrl-C don't exist.
+
 The DOS port has been tested in DOSBox only, without long file name
-support (so all names were 8.3).  Open Watcom's DOS library uses the
+support (so all names were 8.3), and the shell only with scripts.  Open Watcom's DOS library uses the
 long file name API (int 21h, AX=71xxh) where DOS provides it.
 
 
@@ -256,9 +281,3 @@ Open Watcom NT C library differences that are worked around:
     everything is switched to binary mode.
   * _vsnprintf(NULL, 0, ...) returns -1 instead of the needed length.
   * time_t is unsigned.
-
-
-Ideas for the future
---------------------
-
-  * A DOS extender (DOS/4GW) target.

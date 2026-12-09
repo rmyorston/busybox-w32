@@ -1517,7 +1517,10 @@ void BB_EXECVP_or_die(char **argv) NORETURN FAST_FUNC;
 
 /* xvfork() can't be a _function_, return after vfork in child mangles stack
  * in the parent. It must be a macro. */
-#if defined(__WATCOMC__) && !ENABLE_PLATFORM_MINGW32
+#if ENABLE_WATCOM_DOS
+/* vfork() can't fail */
+#define xvfork() vfork()
+#elif defined(__WATCOMC__) && !ENABLE_PLATFORM_MINGW32
 /* no statement expressions: fork() is good enough */
 #define xvfork() xfork()
 #elif !ENABLE_PLATFORM_MINGW32

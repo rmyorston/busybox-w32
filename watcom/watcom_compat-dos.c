@@ -31,6 +31,26 @@
 #undef stat
 #undef lstat
 #undef fstat
+/* the real functions, which the wrappers below use */
+#undef close
+#undef dup
+#undef dup2
+#undef exit
+#undef _exit
+#undef execv
+#undef execve
+#undef execvp
+#undef chdir
+#undef vfork
+
+static int same_path(const char *a, const char *b);
+
+/* vfork() emulation:  the "child" can vfork() again (up to VFORK_MAX
+ * levels);  descriptors 0..SAVE_NFD-1 are saved out of the way, at
+ * SAVE_BASE and up. */
+#define VFORK_MAX 8
+#define SAVE_NFD  20
+#define SAVE_BASE 60
 
 static int nosys(void)
 {
@@ -45,14 +65,54 @@ static int nosys(void)
  * the applet is found. */
 const char *bb_dos_exe = "busybox.exe";
 
-void bb_dos_init(char **argv)
+/* Arguments passed in a file by spawn_self():  --bb-args=FILE */
+static void args_from_file(int *argcp, char ***argvp)
 {
+	char **argv = *argvp;
+	char *buf, *p, **nargv;
+	long size;
+	int fd, n;
+
+	fd = open(argv[1] + 10, O_RDONLY | O_BINARY);
+	if (fd < 0)
+		return;
+	size = lseek(fd, 0, SEEK_END);
+	lseek(fd, 0, SEEK_SET);
+	buf = malloc(size + 1);
+	if (!buf || read(fd, buf, size) != size) {
+		close(fd);
+		free(buf);
+		return;
+	}
+	close(fd);
+	buf[size] = '\0';
+	for (n = 0, p = buf; p < buf + size; p += strlen(p) + 1)
+		n++;
+	nargv = malloc((n + 2) * sizeof(*nargv));
+	if (!nargv)
+		return;
+	nargv[0] = argv[0];
+	for (n = 1, p = buf; p < buf + size; p += strlen(p) + 1)
+		nargv[n++] = p;
+	nargv[n] = NULL;
+	*argcp = n;
+	*argvp = nargv;
+}
+
+void bb_dos_init(int *argcp, char ***argvp)
+{
+	char **argv;
 	char *s;
 	int fd;
 
+	/* room for the descriptors that vfork() saves */
+	_grow_handles(SAVE_BASE + VFORK_MAX * SAVE_NFD + 10);
 	/* binmode.obj doesn't change the standard handles */
 	for (fd = 0; fd <= 2; fd++)
 		setmode(fd, isatty(fd) ? O_TEXT : O_BINARY);
+	if (*argcp == 2 && strncmp((*argvp)[1], "--bb-args=", 10) == 0)
+		args_from_file(argcp, argvp);
+	argv = *argvp;
 	if (argv[0])
 		bb_dos_exe = strdup(argv[0]);
 	/* OW assumes US Eastern time without TZ:  take the DOS clock to
@@ -165,26 +225,59 @@ int bb_dos_mkstemp(char *template)
 	return -1;
 }
 
-/* --- temporary files, in place of pipes --- */
+/* --- file descriptors, and temporary files in place of pipes --- */
 
+/* A temporary file and the descriptors open for it:  it's deleted when
+ * the last one is closed.  For a pipe, the descriptors are marked as
+ * read or write ends. */
+#define TMP_MAXFD 16
 struct tmpfile {
-	int fd;
 	struct tmpfile *next;
+	int is_pipe;
+	int nfd;
+	int fd[TMP_MAXFD];
+	char is_write[TMP_MAXFD];
 	char name[1];
 };
 static struct tmpfile *tmpfiles;
 
+static struct tmpfile *tmp_of(int fd, int *idx)
+{
+	struct tmpfile *t;
+	int i;
+
+	for (t = tmpfiles; t; t = t->next)
+		for (i = 0; i < t->nfd; i++)
+			if (t->fd[i] == fd) {
+				if (idx)
+					*idx = i;
+				return t;
+			}
+	return NULL;
+}
+
+static void tmp_add(struct tmpfile *t, int fd, int is_write)
+{
+	if (t->nfd < TMP_MAXFD) {
+		t->fd[t->nfd] = fd;
+		t->is_write[t->nfd] = is_write;
+		t->nfd++;
+	}
+}
+
 static void remove_tmpfiles(void)
 {
 	struct tmpfile *t;
+	int i;
 
 	for (t = tmpfiles; t; t = t->next) {
-		close(t->fd);
+		for (i = 0; i < t->nfd; i++)
+			close(t->fd[i]);
 		unlink(t->name);
 	}
 }
 
-int bb_dos_tmpfd(void)
+static struct tmpfile *new_tmpfile(void)
 {
 	const char *dir = getenv("TMP");
 	struct tmpfile *t;
@@ -196,77 +289,169 @@ int bb_dos_tmpfd(void)
 	if (!dir || !*dir)
 		dir = ".";
 	len = strlen(dir);
-	t = malloc(sizeof(*t) + len + 14);
+	t = calloc(1, sizeof(*t) + len + 14);
 	if (!t) {
 		errno = ENOMEM;
-		return -1;
+		return NULL;
 	}
 	for (tries = 0; tries < 100; tries++) {
 		static unsigned n;
+		int fd;
+
 		sprintf(t->name, "%s%sBB%06X.TMP", dir,
 			(dir[len - 1] == '/' || dir[len - 1] == '\\'
 				|| dir[len - 1] == ':') ? "" : "/",
-			(unsigned)(time(NULL) + n++) & 0xffffff);
-		t->fd = open(t->name, O_RDWR | O_CREAT | O_EXCL | O_BINARY, 0600);
-		if (t->fd >= 0) {
+			(unsigned)(time(NULL) + clock() + n++) & 0xffffff);
+		fd = open(t->name, O_RDWR | O_CREAT | O_EXCL | O_BINARY, 0600);
+		if (fd >= 0) {
 			if (!tmpfiles)
 				atexit(remove_tmpfiles);
+			tmp_add(t, fd, 1);
 			t->next = tmpfiles;
 			tmpfiles = t;
-			return t->fd;
+			return t;
 		}
 		if (errno != EEXIST)
 			break;
 	}
 	free(t);
-	return -1;
+	return NULL;
 }
 
-void bb_dos_tmpfd_moved(int from, int to)
+int bb_dos_tmpfd(void)
+{
+	struct tmpfile *t = new_tmpfile();
+	return t ? t->fd[0] : -1;
+}
+
+int pipe(int fd[2])
+{
+	struct tmpfile *t = new_tmpfile();
+	int rd, wr;
+
+	if (!t)
+		return -1;
+	/* As with a real pipe, the read end gets the lower descriptor:
+	 * callers may have closed 0 to get the read end there. */
+	close(t->fd[0]);
+	t->nfd = 0;
+	rd = open(t->name, O_RDONLY | O_BINARY);
+	wr = rd < 0 ? -1 : open(t->name, O_WRONLY | O_BINARY);
+	if (wr < 0) {
+		if (rd >= 0)
+			close(rd);
+		unlink(t->name);
+		tmpfiles = t->next;	/* new_tmpfile() put it first */
+		free(t);
+		return -1;
+	}
+	t->is_pipe = 1;
+	tmp_add(t, rd, 0);
+	tmp_add(t, wr, 1);
+	fd[0] = rd;
+	fd[1] = wr;
+	return 0;
+}
+
+/* Without SHARE, each open file keeps its own idea of the file's
+ * size, so a read end opened before anything was written would see an
+ * empty file:  once the writing is done, open the read ends afresh. */
+static void reopen_read_ends(struct tmpfile *t)
+{
+	int i;
+
+	for (i = 0; i < t->nfd; i++) {
+		int fd;
+
+		if (t->is_write[i])
+			continue;
+		fd = open(t->name, O_RDONLY | O_BINARY);
+		if (fd >= 0) {
+			if (dup2(fd, t->fd[i]) != 0)
+				;	/* keep the old one */
+			close(fd);
+		}
+	}
+}
+
+/* fd has been closed:  forget it, and remove its file when it was the
+ * last descriptor of a temporary file */
+static int forget_fd(int fd, int r);
+
+int bb_dos_close(int fd)
+{
+	return forget_fd(fd, close(fd));
+}
+
+#undef fclose
+int bb_dos_fclose(FILE *fp)
+{
+	int fd = fp ? fileno(fp) : -1;
+
+	return forget_fd(fd, fclose(fp));
+}
+
+static int forget_fd(int fd, int r)
+{
+	struct tmpfile **pp, *t;
+	int i, was_write, writers;
+
+	for (pp = &tmpfiles; (t = *pp) != NULL; pp = &t->next) {
+		for (i = 0; i < t->nfd; i++)
+			if (t->fd[i] == fd)
+				goto found;
+	}
+	return r;
+ found:
+	was_write = t->is_write[i];
+	t->nfd--;
+	t->fd[i] = t->fd[t->nfd];
+	t->is_write[i] = t->is_write[t->nfd];
+	if (t->nfd == 0) {
+		*pp = t->next;
+		unlink(t->name);
+		free(t);
+		return r;
+	}
+	if (t->is_pipe && was_write) {
+		for (writers = i = 0; i < t->nfd; i++)
+			writers += t->is_write[i];
+		if (!writers)
+			reopen_read_ends(t);
+	}
+	return r;
+}
+
+int bb_dos_dup(int fd)
 {
 	struct tmpfile *t;
+	int i, n = dup(fd);
 
-	for (t = tmpfiles; t; t = t->next)
-		if (t->fd == from)
-			t->fd = to;
+	if (n >= 0 && (t = tmp_of(fd, &i)) != NULL)
+		tmp_add(t, n, t->is_write[i]);
+	return n;
 }
 
-int bb_dos_spawn_redir(int in_fd, int out_fd, const char *path,
-		const char *const *argv)
+/* OW's DOS dup2() returns 0, not the new descriptor, on success */
+int bb_dos_dup2(int fd, int fd2)
 {
-	int save_in, save_out, r;
+	struct tmpfile *t;
+	int i, check;
 
-	/* Running a child changes the real mode INT 22h (terminate address)
-	 * vector, which DOS/32A warns about when we exit:  put it back.
-	 * (The extenders map the first megabyte, and so the real mode
-	 * interrupt vector table, at the same linear addresses.) */
-	volatile unsigned long *int22 = (volatile unsigned long *)(0x22 * 4);
-	unsigned long save_int22 = *int22;
-
-	fflush(NULL);
-	save_in = dup(STDIN_FILENO);
-	save_out = dup(STDOUT_FILENO);
-	if (save_in < 0 || save_out < 0
-	 || dup2(in_fd, STDIN_FILENO) < 0 || dup2(out_fd, STDOUT_FILENO) < 0) {
-		r = -1;
-	} else {
-		/* the child gets binary mode stdin/stdout */
-		setmode(STDIN_FILENO, O_BINARY);
-		setmode(STDOUT_FILENO, O_BINARY);
-		r = spawnvp(P_WAIT, path, argv);
-		*int22 = save_int22;
-	}
-	if (save_in >= 0) {
-		dup2(save_in, STDIN_FILENO);
-		close(save_in);
-	}
-	if (save_out >= 0) {
-		dup2(save_out, STDOUT_FILENO);
-		close(save_out);
-	}
-	if (r < 0)
+	if (fd == fd2)
+		return fcntl(fd, F_GETFD) < 0 ? -1 : fd2;
+	check = dup(fd);
+	if (check < 0)
+		return -1;	/* fd isn't open:  leave fd2 alone */
+	close(check);
+	if (tmp_of(fd2, NULL))
+		bb_dos_close(fd2);
+	if (dup2(fd, fd2) != 0)
 		return -1;
-	return (r & 0xff) << 8;
+	t = tmp_of(fd, &i);
+	if (t)
+		tmp_add(t, fd2, t->is_write[i]);
+	return fd2;
 }
 
 /* --- signals --- */
@@ -393,15 +578,163 @@ int pause(void)
 	return -1;
 }
 
-/* --- processes:  none --- */
+/* --- processes:  see include/watcom_dos.h --- */
 
-pid_t fork(void)		{ return nosys(); }
-pid_t vfork(void)		{ return nosys(); }
-int pipe(int fd[2])		{ (void)fd; return nosys(); }
+pid_t fork(void)
+{
+	return nosys();
+}
+
+/* Run a program to completion:  real mode INT 22h (the terminate
+ * address) is changed by DOS when a child runs, which DOS/32A warns
+ * about when we exit, so put it back.  (The DOS extenders map the
+ * first megabyte, and so the real mode interrupt vector table, at the
+ * same linear addresses.) */
+static int do_spawn(const char *path, const char *const *argv,
+		const char *const *envp)
+{
+	volatile unsigned long *int22 = (volatile unsigned long *)(0x22 * 4);
+	unsigned long save_int22 = *int22;
+	int r;
+
+	fflush(NULL);
+	r = spawnve(P_WAIT, path, argv, envp);
+	*int22 = save_int22;
+	return r;
+}
+
+int bb_dos_spawn_redir(int in_fd, int out_fd, const char *path,
+		const char *const *argv)
+{
+	int save_in, save_out, r;
+
+	save_in = dup(STDIN_FILENO);
+	save_out = dup(STDOUT_FILENO);
+	if (save_in < 0 || save_out < 0
+	 || dup2(in_fd, STDIN_FILENO) != 0 || dup2(out_fd, STDOUT_FILENO) != 0) {
+		r = -1;
+	} else {
+		/* the child gets binary mode stdin/stdout */
+		setmode(STDIN_FILENO, O_BINARY);
+		setmode(STDOUT_FILENO, O_BINARY);
+		r = do_spawn(path, argv, (const char *const *)environ);
+	}
+	if (save_in >= 0) {
+		dup2(save_in, STDIN_FILENO);
+		close(save_in);
+	}
+	if (save_out >= 0) {
+		dup2(save_out, STDOUT_FILENO);
+		close(save_out);
+	}
+	if (r < 0)
+		return -1;
+	return (r & 0xff) << 8;
+}
+
+struct vfork_ctx {
+	jmp_buf jb;
+	pid_t pid;
+	int status;
+	char saved[SAVE_NFD];
+};
+static struct vfork_ctx vfork_ctx[VFORK_MAX];
+static int vfork_depth;
+static pid_t next_pid = 1000;
+
+/* exit statuses not yet collected by waitpid() */
+#define MAX_ZOMBIES 64
+static struct zombie {
+	pid_t pid;
+	int status;
+} zombies[MAX_ZOMBIES];
+static int nzombies;
+
+jmp_buf *bb_dos_vfork_begin(void)
+{
+	struct vfork_ctx *c;
+	int fd, base;
+
+	if (vfork_depth >= VFORK_MAX) {
+		static const char msg[] = "vfork: too deeply nested\r\n";
+		write(STDERR_FILENO, msg, sizeof(msg) - 1);
+		_exit(127);
+	}
+	fflush(NULL);
+	base = SAVE_BASE + vfork_depth * SAVE_NFD;
+	c = &vfork_ctx[vfork_depth++];
+	c->pid = next_pid++;
+	c->status = 0;
+	for (fd = 0; fd < SAVE_NFD; fd++)
+		c->saved[fd] = bb_dos_dup2(fd, base + fd) == base + fd;
+	return &c->jb;
+}
+
+pid_t bb_dos_vfork_end(void)
+{
+	struct vfork_ctx *c = &vfork_ctx[vfork_depth - 1];
+	int fd, base = SAVE_BASE + (vfork_depth - 1) * SAVE_NFD;
+
+	fflush(NULL);
+	for (fd = 0; fd < SAVE_NFD; fd++) {
+		if (c->saved[fd]) {
+			bb_dos_dup2(base + fd, fd);
+			bb_dos_close(base + fd);
+		} else {
+			bb_dos_close(fd);
+		}
+	}
+	for (fd = 0; fd <= 2; fd++)
+		setmode(fd, isatty(fd) ? O_TEXT : O_BINARY);
+	vfork_depth--;
+	if (nzombies < MAX_ZOMBIES) {
+		zombies[nzombies].pid = c->pid;
+		zombies[nzombies].status = c->status;
+		nzombies++;
+	}
+	return c->pid;
+}
+
+/* the vfork() "child" is done:  back to the "parent" */
+static void vfork_child_done(int status)
+{
+	struct vfork_ctx *c = &vfork_ctx[vfork_depth - 1];
+
+	c->status = status;
+	longjmp(c->jb, 1);
+}
+
+void bb_dos__exit(int status)
+{
+	if (vfork_depth)
+		vfork_child_done((status & 0xff) << 8);
+	remove_tmpfiles();	/* _exit() doesn't run atexit() handlers */
+	_exit(status);
+}
+
+void bb_dos_exit(int status)
+{
+	if (vfork_depth) {
+		fflush(NULL);
+		vfork_child_done((status & 0xff) << 8);
+	}
+	exit(status);
+}
 
 pid_t waitpid(pid_t pid, int *status, int options)
 {
-	(void)pid; (void)status; (void)options;
+	int i;
+
+	(void)options;
+	for (i = 0; i < nzombies; i++) {
+		if (pid <= 0 || zombies[i].pid == pid) {
+			pid = zombies[i].pid;
+			if (status)
+				*status = zombies[i].status;
+			zombies[i] = zombies[--nzombies];
+			return pid;
+		}
+	}
 	errno = ECHILD;
 	return -1;
 }
@@ -423,16 +756,292 @@ pid_t wait(int *status)
 	return waitpid(-1, status, 0);
 }
 
-/* DOS can't replace a program with another:  run it and exit */
-int execvp(const char *file, char *const argv[])
+/* -- exec -- */
+
+static int has_ext(const char *name, const char *ext)
 {
+	size_t n = strlen(name), e = strlen(ext);
+	return n > e && stricmp(name + n - e, ext) == 0;
+}
+
+static int is_file(const char *path)
+{
+	struct stat st;
+	return stat(path, &st) == 0 && S_ISREG(st.st_mode);
+}
+
+static int is_script(const char *path)
+{
+	char buf[2];
+	int fd = open(path, O_RDONLY | O_BINARY);
+	int r = 0;
+
+	if (fd >= 0) {
+		r = read(fd, buf, 2) == 2 && buf[0] == '#' && buf[1] == '!';
+		close(fd);
+	}
+	return r;
+}
+
+/* Try DIR/NAME, DIR/NAME.COM, .EXE and .BAT (DIR may be empty):  NAME
+ * itself only if it's a program or a #! script.  The result is in buf. */
+static int try_dir(char *buf, const char *dir, size_t dlen, const char *name)
+{
+	static const char *const exts[] = { "", ".com", ".exe", ".bat" };
+	size_t len = strlen(name);
+	unsigned i;
+
+	memcpy(buf, dir, dlen);
+	if (dlen && buf[dlen - 1] != '/' && buf[dlen - 1] != '\\'
+	 && buf[dlen - 1] != ':')
+		buf[dlen++] = '/';
+	for (i = 0; i < sizeof(exts) / sizeof(exts[0]); i++) {
+		strcpy(buf + dlen, name);
+		strcpy(buf + dlen + len, exts[i]);
+		if (!is_file(buf))
+			continue;
+		if (i == 0 && !has_ext(buf, ".com") && !has_ext(buf, ".exe")
+		 && !has_ext(buf, ".bat") && !is_script(buf))
+			continue;
+		return 1;
+	}
+	return 0;
+}
+
+/* Find the program to run, in the current directory and then on the
+ * PATH, or only where NAME says if it has a directory part.  Returns a
+ * malloced path. */
+static char *find_program(const char *name, int search)
+{
+	const char *path = NULL, *p;
+	char *buf;
+
+	if (search && !strpbrk(name, "/\\:"))
+		path = getenv("PATH");
+	buf = malloc(strlen(name) + (path ? strlen(path) : 0) + 8);
+	if (!buf)
+		return NULL;
+	if (try_dir(buf, "", 0, name))
+		return buf;
+	for (p = path; p && *p; ) {
+		size_t dlen = strcspn(p, ";");
+
+		if (dlen && try_dir(buf, p, dlen, name))
+			return buf;
+		p += dlen;
+		if (*p == ';')
+			p++;
+	}
+	free(buf);
+	errno = ENOENT;
+	return NULL;
+}
+
+static int is_own_exe(const char *path)
+{
+	return strcmp(path, "/proc/self/exe") == 0 || same_path(path, bb_dos_exe);
+}
+
+/* does an argument need quoting on a DOS command line? */
+static int awkward(const char *s)
+{
+	return !*s || strpbrk(s, " \t\"<>|") != NULL;
+}
+
+/* Run our own busybox.exe with the applet name argv0 and the arguments
+ * argv[1..]:  through a file when they won't fit on the command line */
+static int spawn_self(const char *argv0, char *const argv[],
+		const char *const *envp)
+{
+	const char *args[64];
+	const char *applet = argv0 + strlen(argv0);
+	char applet_buf[16];
+	size_t len = 0;
+	int n = 0, i, needs_file = 0, r;
+	char *dot;
+
+	/* "C:/BIN/LS.EXE" -> "ls" */
+	while (applet > argv0 && applet[-1] != '/' && applet[-1] != '\\'
+	 && applet[-1] != ':')
+		applet--;
+	snprintf(applet_buf, sizeof(applet_buf), "%s", applet);
+	for (dot = applet_buf; *dot; dot++)
+		*dot = tolower((unsigned char)*dot);
+	dot = strrchr(applet_buf, '.');
+	if (dot && (strcmp(dot, ".exe") == 0 || strcmp(dot, ".com") == 0))
+		*dot = '\0';
+
+	for (i = 1; argv[i]; i++) {
+		len += strlen(argv[i]) + 1;
+		if (awkward(argv[i]))
+			needs_file = 1;
+	}
+	if (len + strlen(applet_buf) + 1 > 120 || i + 2 > 63)
+		needs_file = 1;
+
+	args[n++] = bb_dos_exe;
+	if (!needs_file) {
+		if (strcmp(applet_buf, "busybox") != 0)
+			args[n++] = applet_buf;
+		for (i = 1; argv[i]; i++)
+			args[n++] = argv[i];
+		args[n] = NULL;
+		return do_spawn(bb_dos_exe, args, envp);
+	} else {
+		/* the arguments go in a file, NUL terminated:  the child
+		 * reads it in bb_dos_init() */
+		struct tmpfile *t = new_tmpfile();
+		char *opt;
+		int fd;
+
+		if (!t)
+			return -1;
+		fd = t->fd[0];
+		write(fd, applet_buf, strlen(applet_buf) + 1);
+		for (i = 1; argv[i]; i++)
+			write(fd, argv[i], strlen(argv[i]) + 1);
+		opt = malloc(strlen(t->name) + 12);
+		if (!opt) {
+			bb_dos_close(fd);
+			return -1;
+		}
+		sprintf(opt, "--bb-args=%s", t->name);
+		/* done writing:  close it, or the child might not see it all */
+		close(fd);
+		t->fd[0] = open(t->name, O_RDONLY | O_BINARY);
+		args[n++] = opt;
+		args[n] = NULL;
+		r = do_spawn(bb_dos_exe, args, envp);
+		free(opt);
+		if (t->fd[0] >= 0)
+			bb_dos_close(t->fd[0]);
+		else
+			unlink(t->name);
+		return r;
+	}
+}
+
+/* Run another program:  quote awkward arguments the way the C
+ * libraries of DOS compilers expect */
+static int spawn_other(const char *path, const char *const *argv,
+		const char *const *envp)
+{
+	const char *args[64];
+	char *quoted[64];
+	size_t len = 0;
+	int n, r;
+
+	for (n = 0; argv[n] && n < 63; n++) {
+		const char *a = argv[n];
+
+		quoted[n] = NULL;
+		if (n && awkward(a)) {
+			char *q = malloc(strlen(a) * 2 + 3), *d = q;
+			if (!q)
+				goto nomem;
+			*d++ = '"';
+			for (; *a; a++) {
+				if (*a == '"')
+					*d++ = '\\';
+				*d++ = *a;
+			}
+			*d++ = '"';
+			*d = '\0';
+			quoted[n] = q;
+			a = q;
+		}
+		args[n] = a;
+		if (n)
+			len += strlen(a) + 1;
+	}
+	args[n] = NULL;
+	if (len > 126) {
+		errno = E2BIG;
+		r = -1;
+	} else {
+		r = do_spawn(path, args, envp);
+	}
+	while (n--)
+		free(quoted[n]);
+	return r;
+ nomem:
+	while (n--)
+		free(quoted[n]);
+	errno = ENOMEM;
+	return -1;
+}
+
+/* Run a program to completion, return its wait() status or -1 */
+static int run_program(const char *file, char *const argv[],
+		char *const envp[], int search)
+{
+	const char *const *env = (const char *const *)(envp ? envp : environ);
+	char *path;
 	int r;
 
-	fflush(NULL);
-	r = spawnvp(P_WAIT, file, (const char * const *)argv);
+	if (is_own_exe(file))
+		r = spawn_self(argv[0], argv, env);
+	else {
+		path = find_program(file, search);
+		if (!path)
+			return -1;
+		if (is_own_exe(path)) {
+			r = spawn_self(argv[0], argv, env);
+		} else if (has_ext(path, ".bat")) {
+			/* COMMAND.COM /C FILE.BAT ARGS */
+			const char *args[64];
+			const char *comspec = getenv("COMSPEC");
+			char batpath[PATH_MAX];
+			int n = 0, i;
+
+			if (!comspec)
+				comspec = "COMMAND.COM";
+			args[n++] = comspec;
+			args[n++] = "/c";
+			/* COMMAND.COM wants backslashes */
+			strcpy(batpath, path);
+			for (i = 0; batpath[i]; i++)
+				if (batpath[i] == '/')
+					batpath[i] = '\\';
+			args[n++] = batpath;
+			for (i = 1; argv[i] && n < 63; i++)
+				args[n++] = argv[i];
+			args[n] = NULL;
+			r = spawn_other(comspec, args, env);
+		} else if (has_ext(path, ".com") || has_ext(path, ".exe")) {
+			const char *save = argv[0];
+			((const char **)argv)[0] = path;
+			r = spawn_other(path, (const char *const *)argv, env);
+			((const char **)argv)[0] = save;
+		} else {
+			/* a #! script:  busybox sh SCRIPT ARGS */
+			char *args[64];
+			int n = 0, i;
+
+			args[n++] = (char *)"sh";
+			args[n++] = path;
+			for (i = 1; argv[i] && n < 63; i++)
+				args[n++] = argv[i];
+			args[n] = NULL;
+			r = spawn_self("sh", args, env);
+		}
+		free(path);
+	}
 	if (r < 0)
 		return -1;
-	_exit(r);
+	return (r & 0xff) << 8;
+}
+
+int bb_dos_execve(const char *path, char *const argv[], char *const envp[], int search)
+{
+	int status = run_program(path, argv, envp, search);
+
+	if (status < 0)
+		return -1;	/* as exec*() does */
+	if (vfork_depth)
+		vfork_child_done(status);
+	/* we "became" the program:  exit with its status */
+	exit(WEXITSTATUS(status));
 }
 
 int execlp(const char *file, const char *arg0, ...)
@@ -447,7 +1056,7 @@ int execlp(const char *file, const char *arg0, ...)
 		n++;
 	va_end(ap);
 	argv[n] = NULL;
-	return execvp(file, (char *const *)argv);
+	return bb_dos_execve(file, (char *const *)argv, NULL, 1);
 }
 
 int chroot(const char *path)
@@ -641,6 +1250,31 @@ struct passwd *getpwent(void)
 	return &root_pw;
 }
 
+/* the strings are static:  buf isn't needed */
+int getpwnam_r(const char *name, struct passwd *pw, char *buf, size_t size,
+		struct passwd **result)
+{
+	struct passwd *p = getpwnam(name);
+
+	(void)buf; (void)size;
+	if (p)
+		*pw = *p;
+	*result = p ? pw : NULL;
+	return 0;
+}
+
+int getpwuid_r(uid_t uid, struct passwd *pw, char *buf, size_t size,
+		struct passwd **result)
+{
+	struct passwd *p = getpwuid(uid);
+
+	(void)buf; (void)size;
+	if (p)
+		*pw = *p;
+	*result = p ? pw : NULL;
+	return 0;
+}
+
 struct group *getgrnam(const char *name)
 {
 	return strcmp(name, root_name) == 0 ? &root_gr : NULL;
@@ -724,6 +1358,17 @@ int bb_dos_mkdir(const char *path, mode_t mode)
 	return -1;
 }
 
+int bb_dos_chdir(const char *path)
+{
+	if (path[0] && path[1] == ':') {
+		unsigned total;
+		_dos_setdrive(toupper((unsigned char)path[0]) - 'A' + 1, &total);
+		if (path[2] == '\0')
+			return 0;
+	}
+	return chdir(path);
+}
+
 #undef getcwd
 char *bb_dos_getcwd(char *buf, size_t size)
 {
@@ -742,6 +1387,45 @@ static int same_path(const char *a, const char *b)
 
 	return _fullpath(fa, a, sizeof(fa)) && _fullpath(fb, b, sizeof(fb))
 		&& stricmp(fa, fb) == 0;
+}
+
+#undef open
+#undef fopen
+const char *bb_dos_devname(const char *path)
+{
+	if (path && strncmp(path, "/dev/", 5) == 0) {
+		if (strcmp(path + 5, "null") == 0)
+			return "NUL";
+		if (strcmp(path + 5, "tty") == 0 || strcmp(path + 5, "console") == 0)
+			return "CON";
+	}
+	return path;
+}
+
+int bb_dos_open(const char *path, int flags, ...)
+{
+	va_list ap;
+	int mode;
+
+	va_start(ap, flags);
+	mode = (flags & O_CREAT) ? va_arg(ap, int) : 0;
+	va_end(ap);
+	/* Reading the NUL device doesn't always give end of file (it
+	 * doesn't in DOSBox):  read an empty temporary file instead. */
+	if ((flags & (O_WRONLY | O_RDWR)) == 0 && path
+	 && strcmp(path, "/dev/null") == 0)
+		return bb_dos_tmpfd();
+	return open(bb_dos_devname(path), flags, mode);
+}
+
+FILE *bb_dos_fopen(const char *path, const char *mode)
+{
+	if (mode[0] == 'r' && !strchr(mode, '+') && path
+	 && strcmp(path, "/dev/null") == 0) {
+		int fd = bb_dos_tmpfd();
+		return fd < 0 ? NULL : fdopen(fd, mode);
+	}
+	return fopen(bb_dos_devname(path), mode);
 }
 
 #undef rename
@@ -775,15 +1459,6 @@ int bb_dos_rename(const char *oldpath, const char *newpath)
 			return -1;
 	}
 	return rename(oldpath, newpath);
-}
-
-/* OW's DOS dup2() returns 0, not the new descriptor, on success */
-#undef dup2
-int bb_dos_dup2(int fd, int fd2)
-{
-	if (fd == fd2)
-		return fcntl(fd, F_GETFD) < 0 ? -1 : fd2;
-	return dup2(fd, fd2) == 0 ? fd2 : -1;
 }
 
 int link(const char *oldpath, const char *newpath)
@@ -1084,6 +1759,14 @@ int bb_dos_stat(const char *path, struct bb_dos_stat *buf)
 {
 	struct stat st;
 
+	if (bb_dos_devname(path) != path) {	/* /dev/null, /dev/tty */
+		memset(buf, 0, sizeof(*buf));
+		buf->st_mode = S_IFCHR | 0666;
+		buf->st_nlink = 1;
+		buf->st_ino = path[5] == 'n' ? 1 : 2;
+		buf->st_blksize = 4096;
+		return 0;
+	}
 	if (stat(path, &st) != 0)
 		return -1;
 	copy_stat(buf, &st);
@@ -1296,6 +1979,13 @@ int poll(struct pollfd *fds, nfds_t nfds, int timeout)
 		if (ready || timeout == 0 || (timeout > 0 && clock() >= end))
 			return ready;
 	}
+}
+
+int ppoll(struct pollfd *fds, nfds_t nfds, const struct timespec *ts,
+		const void *sigmask)
+{
+	(void)sigmask;
+	return poll(fds, nfds, ts ? (int)(ts->tv_sec * 1000 + ts->tv_nsec / 1000000) : -1);
 }
 
 /* --- terminal --- */

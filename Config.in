@@ -66,9 +66,10 @@ config WATCOM_DOS
 	Build a 32-bit DOS executable, busybox.exe, instead of a Linux
 	binary.  It needs a 386 or better and a DOS extender, see below.
 
-	DOS has no processes, pipes, users or terminal control, so only
-	applets that work on files and text are available, and the
-	shell is not yet supported.
+	DOS has no processes running side by side, pipes, users or
+	terminal control.  Applets that work on files and text are
+	available, and the hush shell, which runs pipelines one command
+	after the other through temporary files.
 
 	See watcom/README for details.
 

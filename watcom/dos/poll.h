@@ -14,4 +14,7 @@ typedef unsigned long nfds_t;
 #define POLLHUP  0x010
 #define POLLNVAL 0x020
 int poll(struct pollfd *fds, nfds_t nfds, int timeout);
+struct timespec;
+int ppoll(struct pollfd *fds, nfds_t nfds, const struct timespec *ts,
+		const void *sigmask);
 #endif

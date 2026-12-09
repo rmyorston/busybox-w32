@@ -428,7 +428,9 @@
  */
 #define ENABLE_HUSH_DOLLAR_OPS 1
 
-#if BUILD_AS_NOMMU
+/* DOS can't fork:  it uses the NOMMU code, with an emulated vfork()
+ * (see include/watcom_dos.h) */
+#if BUILD_AS_NOMMU || ENABLE_WATCOM_DOS
 # undef BB_MMU
 # undef USE_FOR_NOMMU
 # undef USE_FOR_MMU

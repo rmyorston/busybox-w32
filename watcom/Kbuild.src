@@ -14,6 +14,7 @@ lib-$(CONFIG_COMPILER_WATCOM) += watcom_compat-win32.o
 else ifeq ($(CONFIG_WATCOM_DOS),y)
 lib-y += watcom_compat-dos.o
 lib-y += watcom_compat-posix.o
+lib-y += glob.o
 lib-y += regex.o
 lib-y += actype.o
 lib-y += strptime.o

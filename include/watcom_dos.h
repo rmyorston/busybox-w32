@@ -223,14 +223,31 @@ int sigprocmask(int how, const sigset_t *set, sigset_t *old);
 #define sigdelset(s, n)   (*(s) &= ~(1ULL << (n)), 0)
 #define sigismember(s, n) ((*(s) >> (n)) & 1)
 int sigsuspend(const sigset_t *mask);
+#define sigisemptyset(s)  (*(s) == 0)
 int kill(pid_t pid, int sig);
 int killpg(pid_t pgrp, int sig);
 unsigned alarm(unsigned seconds);
 int pause(void);
 
 /* ---- processes ---- */
+/* DOS runs a child program to completion (spawn), and that's all.
+ *
+ * vfork() is emulated:  the "child" runs first, in our process, with
+ * the file descriptors saved.  When it calls exec*(), the program is
+ * run to completion;  when that, or _exit(), ends the "child", the
+ * descriptors are restored and vfork() returns again, in the "parent",
+ * with a made-up process ID whose exit status waitpid() reports.  As
+ * with a real vfork(), the child must not return from the function
+ * that called vfork().  fork() fails. */
+#include <setjmp.h>
 pid_t fork(void);
-pid_t vfork(void);
+jmp_buf *bb_dos_vfork_begin(void);
+pid_t bb_dos_vfork_end(void);
+#define vfork() (setjmp(*bb_dos_vfork_begin()) ? bb_dos_vfork_end() : 0)
+#define _exit(n) bb_dos__exit(n)
+#define exit(n) bb_dos_exit(n)
+void bb_dos__exit(int status);
+void bb_dos_exit(int status);
 pid_t waitpid(pid_t pid, int *status, int options);
 pid_t wait(int *status);
 pid_t wait3(int *status, int options, void *rusage);
@@ -244,6 +261,10 @@ int setpgid(pid_t pid, pid_t pgid);
 int setpgrp(void);
 pid_t tcgetpgrp(int fd);
 int tcsetpgrp(int fd, pid_t pgrp);
+/* pipe() is a temporary file:  whatever was written to fd[1] can be
+ * read from fd[0] (only) once the writer is done, which suits the way
+ * programs run one after another.  The file is deleted when both ends
+ * are closed. */
 int pipe(int fd[2]);
 int nice(int inc);
 int getpriority(int which, int who);
@@ -254,8 +275,17 @@ int setpriority(int which, int who, int prio);
 # define PRIO_USER    2
 #endif
 
-/* exec*() run the program and exit with its exit status */
-int execvp(const char *file, char *const argv[]);
+/* exec*() run the program to completion, then end the vfork() child,
+ * or (when not in one) exit with the program's exit status.  Our own
+ * busybox.exe (also as /proc/self/exe) gets argv[0] as an extra first
+ * argument, as DOS doesn't pass argv[0], and gets long or awkward
+ * command lines through a file, as DOS limits them to 126 characters.
+ * Shell scripts (#!) are run with busybox sh, batch files with
+ * COMMAND.COM. */
+#define execv(p, a)     bb_dos_execve(p, a, NULL, 0)
+#define execve(p, a, e) bb_dos_execve(p, a, e, 0)
+#define execvp(p, a)    bb_dos_execve(p, a, NULL, 1)
+int bb_dos_execve(const char *path, char *const argv[], char *const envp[], int search);
 int execlp(const char *file, const char *arg0, ...);
 /* popen() and pclose() use a temporary file */
 FILE *popen(const char *command, const char *mode);
@@ -330,10 +360,26 @@ int ioctl(int fd, int req, ...);
 #define mkdir(p, m) bb_dos_mkdir(p, m)
 int bb_dos_mkdir(const char *path, mode_t mode);
 #define dup2(f, f2) bb_dos_dup2(f, f2)
+#define dup(f)      bb_dos_dup(f)
+#define close(f)    bb_dos_close(f)
+int bb_dos_dup(int fd);
+int bb_dos_close(int fd);
+#define fclose(f)   bb_dos_fclose(f)
+int bb_dos_fclose(FILE *fp);
+/* chdir() to another drive changes the current drive too */
+#define chdir(p) bb_dos_chdir(p)
+int bb_dos_chdir(const char *path);
 /* getcwd() with forward slashes, as busybox-w32 has */
 #define getcwd(b, n) bb_dos_getcwd(b, n)
 char *bb_dos_getcwd(char *buf, size_t size);
 /* DOS rename() doesn't replace an existing file */
+/* /dev/null and /dev/tty are NUL and CON on DOS */
+#define open(...) bb_dos_open(__VA_ARGS__)
+int bb_dos_open(const char *path, int flags, ...);
+#define fopen(p, m) bb_dos_fopen(p, m)
+FILE *bb_dos_fopen(const char *path, const char *mode);
+const char *bb_dos_devname(const char *path);
+
 #define rename(o, n) bb_dos_rename(o, n)
 int bb_dos_rename(const char *oldpath, const char *newpath);
 int bb_dos_dup2(int fd, int fd2);
@@ -353,15 +399,15 @@ int scandir(const char *dir, struct dirent ***namelist,
 		int (*compar)(const struct dirent **, const struct dirent **));
 int alphasort(const struct dirent **a, const struct dirent **b);
 
-/* at startup:  console output in text mode, a POSIX-like argv[0] */
-void bb_dos_init(char **argv);
+/* at startup:  console output in text mode, a POSIX-like argv[0],
+ * arguments from a file */
+void bb_dos_init(int *argcp, char ***argvp);
 /* the full path of busybox.exe, as DOS gave it */
 extern const char *bb_dos_exe;
 /* Without pipes, filters work on temporary files.  bb_dos_tmpfd()
- * creates one, open for reading and writing, which is deleted at exit;
- * bb_dos_tmpfd_moved() tells it that the descriptor was moved (dup2). */
+ * creates one, open for reading and writing, which is deleted when
+ * the last descriptor for it is closed, or at exit. */
 int bb_dos_tmpfd(void);
-void bb_dos_tmpfd_moved(int from, int to);
 /* run a program to completion with its stdin and stdout redirected,
  * return its exit status (as a wait() status) or -1 */
 int bb_dos_spawn_redir(int in_fd, int out_fd, const char *path,
