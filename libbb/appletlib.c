@@ -1382,7 +1382,11 @@ int main(int argc UNUSED_PARAM, char **argv)
 	change_critical_error_dialogs(getenv(BB_CRITICAL_ERROR_DIALOGS));
 #endif
 
-#if defined(__MINGW64_VERSION_MAJOR)
+#if defined(_MSC_VER)
+	/* MinGW-w64 gets binary mode for all files from _fmode in mingw.c */
+	_set_fmode(_O_BINARY);
+#endif
+#if defined(__MINGW64_VERSION_MAJOR) || defined(_MSC_VER)
 	if ( stdin ) {
 		_setmode(fileno(stdin), _O_BINARY);
 	}
