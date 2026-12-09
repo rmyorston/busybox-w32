@@ -606,7 +606,8 @@ typedef struct
 {
   /* The string object corresponding to the input string.  */
   re_string_t input;
-#if defined _LIBC || (defined __STDC_VERSION__ && __STDC_VERSION__ >= 199901L)
+#if defined _LIBC || (defined __STDC_VERSION__ && __STDC_VERSION__ >= 199901L \
+	&& !defined __WATCOMC__)
   const re_dfa_t *const dfa;
 #else
   const re_dfa_t *dfa;

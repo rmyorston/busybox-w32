@@ -19,6 +19,8 @@ You need a MinGW toolchain and a POSIX environment.  I cross-compile on Linux.  
 
 On Microsoft Windows you can install [w64devkit](https://github.com/skeeto/w64devkit/releases).  Get the `-i686` variant for a 32-bit build.  Unzip the file and run `w64devkit/w64devkit.exe`.
 
+Alternatively, busybox-w32 can be built with Open Watcom v2 (`make watcom386_win32_defconfig`).  See [watcom/README](watcom/README) for details.
+
 On either Linux or Windows the commands `make mingw64_defconfig` or `make mingw32_defconfig` will pick up the default configuration.  You can then customize your build with `make menuconfig` or by editing `.config`, if you know what you're doing.
 
 Then just `make`.

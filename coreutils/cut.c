@@ -383,7 +383,7 @@ int cut_main(int argc UNUSED_PARAM, char **argv)
 		}
 
 		if (s < 0 || e < s)
-			bb_error_msg_and_die("invalid range %s-%s", ntok, ltok ?: ntok);
+			bb_error_msg_and_die("invalid range %s-%s", ntok, ltok ? ltok : ntok);
 
 		/* add the new range */
 		cut_list = xrealloc_vector(cut_list, 4, nranges);

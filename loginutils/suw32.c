@@ -107,7 +107,7 @@ int suw32_main(int argc UNUSED_PARAM, char **argv)
 		realcwd = cwd ? xmalloc_realpath(cwd) : NULL;
 		if (realcwd || cwd) {
 			args = xappendword(args, "-d");
-			q = quote_arg(realcwd ?: cwd);
+			q = quote_arg(realcwd ? realcwd : cwd);
 			args = xappendword(args, q);
 			free(q);
 		}

@@ -286,7 +286,7 @@ static int external_exists(const char *name, const char *path)
 {
 	const char *path0, *path1, *ret;
 
-	path0 = path1 = xstrdup(path ?: getenv("PATH"));
+	path0 = path1 = xstrdup(path ? path : getenv("PATH"));
 	ret = find_executable(name, &path1);
 	free((void *)ret);
 	free((void *)path0);
@@ -814,7 +814,7 @@ static void install_links(const char *busybox, int use_symbolic_links,
 	for (i = 0; i < ARRAY_SIZE(applet_main); i++) {
 #  if ENABLE_PLATFORM_MINGW32
 		fpc = xasprintf("%s%s/%s.exe", sd,
-				custom_install_dir ?: install_dir[APPLET_INSTALL_LOC(i)],
+				custom_install_dir ? custom_install_dir : install_dir[APPLET_INSTALL_LOC(i)],
 				appname);
 #  else
 		fpc = concat_path_file(

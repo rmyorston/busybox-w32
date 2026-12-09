@@ -153,7 +153,9 @@ static void readfields(FDAT *f)
 		if (first && f->pushback.fields) {
 			/* first check for a pushed back line */
 			curr = f->pushback;
-			f->pushback = (LINE) { .line = NULL, .fields = NULL, .fieldcount = 0 };
+			f->pushback.line = NULL;
+			f->pushback.fields = NULL;
+			f->pushback.fieldcount = 0;
 		} else {
 			/* read a line and split */
 			line = xmalloc_fgetline(f->fp);

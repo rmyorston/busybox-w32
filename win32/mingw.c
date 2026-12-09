@@ -1510,7 +1510,7 @@ int symlink(const char *target, const char *linkpath)
 						(int)(name - linkpath), linkpath, target);
 	}
 
-	if (mingw_is_directory(relative ?: target))
+	if (mingw_is_directory(relative ? relative : target))
 		flag |= SYMBOLIC_LINK_FLAG_DIRECTORY;
 	free(relative);
 
@@ -1707,7 +1707,7 @@ static char *resolve_symlinks(char *path)
 	}
 
 	/* need a file handle to resolve symlinks */
-	h = CreateFileA(resolve ?: path, 0, 0, NULL, OPEN_EXISTING,
+	h = CreateFileA(resolve ? resolve : path, 0, 0, NULL, OPEN_EXISTING,
 				FILE_FLAG_BACKUP_SEMANTICS, NULL);
 	if (h != INVALID_HANDLE_VALUE) {
 		if (!INIT_PROC_ADDR(kernel32.dll, GetFinalPathNameByHandleA)) {
@@ -2499,6 +2499,7 @@ int FAST_FUNC root_len(const char *path)
 const char * FAST_FUNC get_system_drive(void)
 {
 	static const char *drive = NULL;
+	const char *root;
 	char sysdir[PATH_MAX];
 	int len;
 
@@ -2510,7 +2511,8 @@ const char * FAST_FUNC get_system_drive(void)
 			drive = "";
 	}
 
-	return getenv(BB_SYSTEMROOT) ?: drive;
+	root = getenv(BB_SYSTEMROOT);
+	return root ? root : drive;
 }
 
 void xchdir_system_drive(void)

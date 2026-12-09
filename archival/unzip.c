@@ -100,6 +100,10 @@ enum {
 
 #define ZIP_HEADER_LEN 26
 
+#ifdef __WATCOMC__
+/* Open Watcom ignores PACKED */
+# pragma pack(push, 1)
+#endif
 typedef union {
 	uint8_t raw[ZIP_HEADER_LEN];
 	struct {
@@ -191,6 +195,9 @@ typedef union {
 		/* archive comment follows */
 	} fmt PACKED;
 } cde_t;
+#ifdef __WATCOMC__
+# pragma pack(pop)
+#endif
 
 #define FIX_ENDIANNESS_CDE(cde) \
 do { if (BB_BIG_ENDIAN) { \

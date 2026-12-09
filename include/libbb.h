@@ -10,6 +10,14 @@
 #ifndef LIBBB_H
 #define LIBBB_H 1
 
+#if defined(__WATCOMC__)
+# if ENABLE_PLATFORM_MINGW32
+#  include "watcom_win32.h"
+# else
+#  include "watcom_linux.h"
+# endif
+#endif
+
 #if ENABLE_PLATFORM_MINGW32
 /* We have our own nanosleep(), clock_gettime() and clock_settime(). */
 /* Skip the Windows include file that declares them. */
@@ -2788,7 +2796,13 @@ struct globals;
  * If you want to assign a value, use SET_PTR_TO_GLOBALS(x) */
 extern struct globals *BB_GLOBAL_CONST ptr_to_globals;
 
-#define barrier() asm volatile ("":::"memory")
+#ifdef __WATCOMC__
+/* Open Watcom has no inline asm memory clobber.  It doesn't need one:
+ * it won't cache the value of a const global across a store to it. */
+# define barrier() ((void)0)
+#else
+# define barrier() asm volatile ("":::"memory")
+#endif
 
 #if defined(__clang_major__) && __clang_major__ >= 9
 /* {ASSIGN,XZALLOC}_CONST_PTR() are out-of-line functions
@@ -2936,12 +2950,32 @@ do { \
 #define isupper(a) ((unsigned char)((a) - 'A') <= ('Z' - 'A'))
 #define islower(a) ((unsigned char)((a) - 'a') <= ('z' - 'a'))
 #define isalpha(a) ((unsigned char)(((a)|0x20) - 'a') <= ('z' - 'a'))
+#ifndef __WATCOMC__
 #define isblank(a) ({ unsigned char bb__isblank = (a); bb__isblank == ' ' || bb__isblank == '\t'; })
 #define iscntrl(a) ({ unsigned char bb__iscntrl = (a); bb__iscntrl < ' ' || bb__iscntrl == 0x7f; })
 /* In POSIX/C locale isspace is only these chars: "\t\n\v\f\r" and space.
  * "\t\n\v\f\r" happen to have ASCII codes 9,10,11,12,13.
  */
 #define isspace(a) ({ unsigned char bb__isspace = (a) - 9; bb__isspace == (' ' - 9) || bb__isspace <= (13 - 9); })
+#else
+/* Open Watcom doesn't support statement expressions */
+#define isblank(a) bb_ascii_isblank(a)
+static ALWAYS_INLINE int bb_ascii_isblank(unsigned char a)
+{
+	return a == ' ' || a == '\t';
+}
+#define iscntrl(a) bb_ascii_iscntrl(a)
+static ALWAYS_INLINE int bb_ascii_iscntrl(unsigned char a)
+{
+	return a < ' ' || a == 0x7f;
+}
+#define isspace(a) bb_ascii_isspace(a)
+static ALWAYS_INLINE int bb_ascii_isspace(unsigned char a)
+{
+	unsigned char b = a - 9;
+	return b == (' ' - 9) || b <= (13 - 9);
+}
+#endif
 // Unsafe wrt NUL: #define ispunct(a) (strchr("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~", (a)) != NULL)
 #define ispunct(a) (strchrnul("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~", (a))[0])
 // Bigger code: #define isalnum(a) ({ unsigned char bb__isalnum = (a) - '0'; bb__isalnum <= 9 || ((bb__isalnum - ('A' - '0')) & 0xdf) <= 25; })

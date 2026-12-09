@@ -2964,7 +2964,8 @@ make(struct name *np, int level)
 				if (!(estat & MAKE_FAILURE)) {
 					estat |= make1(np, rp->r_cmd, oodate, allsrc,
 										dedup, locdep, tsuff);
-					dtim = (struct timespec){1, 0};
+					dtim.tv_sec = 1;
+					dtim.tv_nsec = 0;
 				}
 				free(oodate);
 				oodate = NULL;

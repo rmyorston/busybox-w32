@@ -122,7 +122,7 @@ int FAST_FUNC run_nofork_applet(int applet_no, char **argv)
 	if (!rc) {
 		/* Some callers (xargs)
 		 * need argv untouched because they free argv[i]! */
-		char *tmp_argv[argc+1];
+		BB_VLA(char *, tmp_argv, argc+1);
 		memcpy(tmp_argv, argv, (argc+1) * sizeof(tmp_argv[0]));
 		applet_name = tmp_argv[0];
 

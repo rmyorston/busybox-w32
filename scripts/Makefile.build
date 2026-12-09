@@ -151,7 +151,12 @@ cmd_cc_i_c       = $(CPP) $(c_flags)   -o $@ $<
 
 quiet_cmd_cc_o_c = CC $(quiet_modtag)  $@
 
-ifndef CONFIG_MODVERSIONS
+ifdef CONFIG_COMPILER_WATCOM
+# Open Watcom writes the source file and the target without their
+# directory in the dependency file:  fix them up for fixdep.
+cmd_cc_o_c = $(CC) $(c_flags) -c -o $@ $< && \
+	sed -i -e '1s|^[^:]*: *[^ ]*|$@: $<|' $(depfile)
+else ifndef CONFIG_MODVERSIONS
 cmd_cc_o_c = $(CC) $(c_flags) -c -o $@ $<
 
 else
@@ -254,7 +259,15 @@ $(sort $(subdir-obj-y)): $(subdir-ym) ;
 #
 ifdef builtin-target
 quiet_cmd_link_o_target = LD      $@
-ifeq ($(CONFIG_PLATFORM_POSIX),y)
+ifeq ($(CONFIG_COMPILER_WATCOM),y)
+# Open Watcom can't link object files into other objects.  If there is
+# a single object copy it, otherwise put the objects in a library.
+cmd_link_o_target = $(if $(strip $(obj-y)),\
+		$(if $(filter 1,$(words $(filter $(obj-y), $^))),\
+			cp $(filter $(obj-y), $^) $@ ,\
+			rm -f $@; $(AR) -q -n $@ $(filter $(obj-y), $^)),\
+		rm -f $@; $(AR) -q -n $@)
+else ifeq ($(CONFIG_PLATFORM_POSIX),y)
 # If the list of objects to link is empty, just create an empty built-in.o
 # -nostdlib is added to make "make LD=gcc ..." work (some people use that)
 cmd_link_o_target = $(if $(strip $(obj-y)),\
@@ -287,8 +300,13 @@ endif # builtin-target
 # Rule to compile a set of .o files into one .a file
 #
 ifdef lib-target
+ifeq ($(CONFIG_COMPILER_WATCOM),y)
+quiet_cmd_link_l_target = AR      $@
+cmd_link_l_target = rm -f $@; $(AR) -q -n $(EXTRA_ARFLAGS) $@ $(lib-y)
+else
 quiet_cmd_link_l_target = AR      $@
 cmd_link_l_target = rm -f $@; $(AR) $(EXTRA_ARFLAGS) rcs $@ $(lib-y)
+endif
 
 $(lib-target): $(lib-y) FORCE
 	$(call if_changed,link_l_target)

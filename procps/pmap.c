@@ -79,7 +79,7 @@ static void print_smaprec(struct smaprec *currec)
 	else
 		printf("%7lluK", currec->smap_size);
 
-	printf(" %.4s  %s\n", currec->smap_mode, currec->smap_name ? : "  [ anon ]");
+	printf(" %.4s  %s\n", currec->smap_mode, currec->smap_name ? currec->smap_name : "  [ anon ]");
 }
 
 /* libbb's procps_read_smaps() looks somewhat similar,

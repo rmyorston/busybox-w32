@@ -17,8 +17,21 @@ WRFLAGS := -D"BB_VER=$(BB_VER)" \
 	-D"BB_EXTRAVERSION=$(call bb_level,$(EXTRAVERSION))" \
 	--include-dir=$(objtree)/include --include-dir=$(objtree)/win32/resources
 
+ifeq ($(CONFIG_COMPILER_WATCOM),y)
+# Open Watcom's resource compiler.  The output is a .res file, which
+# the linker adds to the executable.
+WRFLAGS := -dBB_VER=$(BB_VER) \
+	-dBB_VERSION=$(VERSION) -dBB_PATCHLEVEL=$(PATCHLEVEL) \
+	-dBB_SUBLEVEL=$(SUBLEVEL) \
+	-dBB_EXTRAVERSION=$(call bb_level,$(EXTRAVERSION)) \
+	-i=$(objtree)/include -i=$(srctree)/win32/resources
+
+quiet_cmd_windres = WRC     $@
+      cmd_windres = wrc -q -r -bt=nt $(WRFLAGS) $< -fo=$@
+else
 quiet_cmd_windres = WINDRES $@
       cmd_windres = $(WINDRES) $(WRFLAGS) $< $@
+endif
 
 %.o: %.rc FORCE
 	$(call if_changed,windres)

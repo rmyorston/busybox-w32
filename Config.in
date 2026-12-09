@@ -23,6 +23,18 @@ config PLATFORM_MINGW32
 
 endchoice
 
+config COMPILER_WATCOM
+	bool "Build with Open Watcom (experimental)"
+	default n
+	help
+	Build busybox with the Open Watcom v2 C compiler instead of GCC
+	or clang.  This is experimental:  not all applets build or work.
+
+	With the MS Windows platform this builds a 32-bit Windows binary.
+	With the POSIX platform this builds a 32-bit Linux binary.
+
+	See watcom/README for details.
+
 menu "Settings"
 
 config DESKTOP

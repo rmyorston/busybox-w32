@@ -211,11 +211,18 @@ enum {
 IF_DESKTOP(long long) int FAST_FUNC
 unpack_lzma_stream(transformer_state_t *xstate)
 {
+#ifdef __WATCOMC__
+/* Open Watcom ignores PACKED */
+# pragma pack(push, 1)
+#endif
 	typedef struct {
 		uint8_t  properties;
 		uint32_t dict_size;
 		uint64_t dst_size;
 	} PACKED lzma_header_t;
+#ifdef __WATCOMC__
+# pragma pack(pop)
+#endif
 
 	IF_DESKTOP(long long total_written = 0;)
 	lzma_header_t header;

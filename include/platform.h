@@ -8,7 +8,8 @@
 #define BB_PLATFORM_H 1
 
 #if ENABLE_PLATFORM_MINGW32
-# if !defined(__MINGW32__) /* HOSTCC is called */
+# if !defined(__MINGW32__) && !(defined(__WATCOMC__) && defined(__NT__))
+   /* HOSTCC is called */
 #  undef ENABLE_PLATFORM_MINGW32
 # else
 #  undef __USE_MINGW_ANSI_STDIO
@@ -308,17 +309,56 @@ typedef uint64_t bb__aliased_uint64_t FIX_ALIASING;
 #endif
 
 /* Unaligned, fixed-endian accessors */
+#if !defined(__WATCOMC__)
 #define get_unaligned_le16(buf) ({ uint16_t v; move_from_unaligned16(v, buf); SWAP_LE16(v); })
 #define get_unaligned_le32(buf) ({ uint32_t v; move_from_unaligned32(v, buf); SWAP_LE32(v); })
 #define get_unaligned_be32(buf) ({ uint32_t v; move_from_unaligned32(v, buf); SWAP_BE32(v); })
+#else
+/* Open Watcom doesn't support statement expressions */
+static inline uint16_t bb_get_unaligned_le16(const void *buf)
+{
+	uint16_t v;
+	move_from_unaligned16(v, buf);
+	return SWAP_LE16(v);
+}
+static inline uint32_t bb_get_unaligned_le32(const void *buf)
+{
+	uint32_t v;
+	move_from_unaligned32(v, buf);
+	return SWAP_LE32(v);
+}
+static inline uint32_t bb_get_unaligned_be32(const void *buf)
+{
+	uint32_t v;
+	move_from_unaligned32(v, buf);
+	return SWAP_BE32(v);
+}
+#define get_unaligned_le16(buf) bb_get_unaligned_le16(buf)
+#define get_unaligned_le32(buf) bb_get_unaligned_le32(buf)
+#define get_unaligned_be32(buf) bb_get_unaligned_be32(buf)
+#endif
 #define put_unaligned_le32(val, buf) move_to_unaligned32(buf, SWAP_LE32(val))
 #define put_unaligned_be32(val, buf) move_to_unaligned32(buf, SWAP_BE32(val))
 
 /* unxz needs an aligned fixed-endian accessor.
  * (however, the compiler does not realize it's aligned, the cast is still necessary)
  */
+#if !defined(__WATCOMC__)
 #define get_le32(u32p) ({ uint32_t v = *(bb__aliased_uint32_t*)(u32p); SWAP_LE32(v); })
+#else
+#define get_le32(u32p) get_unaligned_le32(u32p)
+#endif
 
+
+/* Variable length arrays.  Open Watcom doesn't support them:  use alloca.
+ * Don't use sizeof() on the array.
+ */
+#if defined(__WATCOMC__)
+# include <malloc.h>
+# define BB_VLA(type, name, n) type *name = alloca((n) * sizeof(type))
+#else
+# define BB_VLA(type, name, n) type name[n]
+#endif
 
 /* ---- Size-saving "small" ints (arch-dependent) ----------- */
 
@@ -507,7 +547,14 @@ typedef unsigned smalluint;
 # undef HAVE_PRINTF_PERCENTM
 #endif
 
-#if defined(__WATCOMC__)
+#if defined(__WATCOMC__) && ENABLE_PLATFORM_MINGW32
+/* Open Watcom on Windows:  in addition to the MinGW settings above */
+# undef HAVE_MEMPCPY
+# undef HAVE_USLEEP
+# undef HAVE_VASPRINTF
+# undef HAVE_STRVERSCMP
+#elif defined(__WATCOMC__)
+# undef HAVE_MEMPCPY
 # undef HAVE_DPRINTF
 # undef HAVE_GETLINE
 # undef HAVE_MEMRCHR

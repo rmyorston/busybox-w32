@@ -920,7 +920,7 @@ static FILE* prepare_ftp_session(FILE **dfpp, struct host_info *target, len_and_
 	}
 
 	/* Log in */
-	switch (ftpcmd("USER ", target->user ?: "anonymous", sfp)) {
+	switch (ftpcmd("USER ", target->user ? target->user : "anonymous", sfp)) {
 	case 230:
 		break;
 	case 331:

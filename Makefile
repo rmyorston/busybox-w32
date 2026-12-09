@@ -568,6 +568,7 @@ libs-y		:= \
 		sysklogd/ \
 		util-linux/ \
 		util-linux/volume_id/ \
+		watcom/ \
 		win32/ \
 
 endif # KBUILD_EXTMOD
@@ -681,6 +682,17 @@ busybox-all  := $(core-y) $(libs-y)
 # Rule to link busybox - also used during CONFIG_KALLSYMS
 # May be overridden by arch/$(ARCH)/Makefile
 quiet_cmd_busybox__ ?= LINK    $@
+ifeq ($(CONFIG_COMPILER_WATCOM),y)
+      cmd_busybox__ ?= $(LD) option quiet system $(WLINK_SYSTEM) \
+      name $@ option map=$@.map \
+      $(if $(CONFIG_DEBUG),debug all) \
+      file libbb/appletlib.o \
+      $(foreach f,$(filter-out win32/resources/%,$(core-y)),file $(f)) \
+      $(foreach l,$(filter %.a,$(libs-y)),library $(l)) \
+      $(foreach l,$(WLINK_LIBS),library $(l)) \
+      $(WLINK_DIRECTIVES) \
+      $(if $(CONFIG_FEATURE_RESOURCES),option resource=win32/resources/resources.o)
+else
       cmd_busybox__ ?= $(srctree)/scripts/trylink \
       "$@" \
       "$(CC)" \
@@ -695,6 +707,7 @@ quiet_cmd_busybox__ ?= LINK    $@
 # is '"LIB LIB2"', therefore $(CONFIG_EXTRA_LDLIBS) above must NOT be written
 # as "$(CONFIG_EXTRA_LDLIBS)", it would be passed as ""LIB LIB2"",
 # and LIB2 would end up in $9, not $8 (and lost or misinterpreted).
+endif
 
 # Generate System.map
 quiet_cmd_sysmap = SYSMAP

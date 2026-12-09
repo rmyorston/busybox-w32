@@ -148,7 +148,7 @@ int FAST_FUNC bb_progress_update(bb_progress_t *p,
 				barlength = 999;
 			{
 				/* god bless gcc for variable arrays :) */
-				char buf[barlength + 1];
+				BB_VLA(char, buf, barlength + 1);
 				unsigned stars = (unsigned)barlength * beg_and_transferred / totalsize;
 				/* can't overflow ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ */
 				memset(buf, ' ', barlength);

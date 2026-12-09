@@ -469,7 +469,7 @@ int time_main(int argc UNUSED_PARAM, char **argv)
 {
 	resource_t res;
 	/* $TIME has lowest prio (-v,-p,-f FMT override it) */
-	const char *output_format = getenv("TIME") ? : default_format;
+	const char *output_format = getenv("TIME") ? getenv("TIME") : default_format;
 	char *output_filename;
 	int output_fd;
 	int opt;

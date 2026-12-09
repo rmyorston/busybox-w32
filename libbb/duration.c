@@ -70,7 +70,11 @@ void FAST_FUNC sleep_for_duration(duration_t duration)
 {
 	struct timespec ts;
 
+#if !defined(__WATCOMC__)
 	ts.tv_sec = MAXINT(typeof(ts.tv_sec));
+#else
+	ts.tv_sec = MAXINT(time_t);
+#endif
 	ts.tv_nsec = 0;
 	if (duration >= 0 && duration < ts.tv_sec) {
 		ts.tv_sec = duration;
