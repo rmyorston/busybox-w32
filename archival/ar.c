@@ -71,12 +71,12 @@ static void output_ar_header(archive_handle_t *handle)
 	 * Note that unpacking side limits all fields to "unsigned int" data type,
 	 * and treats "all ones" as an error indicator. Thus max we allow here is UINT_MAX-1.
 	 */
-	enum {
-		/* for 2nd field: mtime */
-		MAX11CHARS = UINT_MAX > 0xffffffff ? (unsigned)99999999999 : UINT_MAX-1,
-		/* for last field: filesize */
-		MAX10CHARS = UINT_MAX > 0xffffffff ? (unsigned)9999999999 : UINT_MAX-1,
-	};
+	/* Not an enum:  an enum constant is an int in standard C, and
+	 * UINT_MAX-1 doesn't fit (it does in GNU C). */
+	/* for 2nd field: mtime */
+	const unsigned MAX11CHARS = UINT_MAX > 0xffffffff ? (unsigned)99999999999 : UINT_MAX-1;
+	/* for last field: filesize */
+	const unsigned MAX10CHARS = UINT_MAX > 0xffffffff ? (unsigned)9999999999 : UINT_MAX-1;
 
 	struct file_header_t *fh = handle->file_header;
 
