@@ -811,6 +811,29 @@ static int try_dir(char *buf, const char *dir, size_t dlen, const char *name)
 /* Find the program to run, in the current directory and then on the
  * PATH, or only where NAME says if it has a directory part.  Returns a
  * malloced path. */
+char *bb_dos_program_path(const char *path)
+{
+	char *buf = malloc(strlen(path) + 8);
+
+	if (buf && try_dir(buf, "", 0, path))
+		return buf;
+	free(buf);
+	return NULL;
+}
+
+void bb_dos_fix_pathvar(char *p)
+{
+	while (*p) {
+		/* at the start of an element:  skip the drive */
+		if (isalpha((unsigned char)p[0]) && p[1] == ':')
+			p += 2;
+		while (*p && *p != ':' && *p != ';')
+			p++;
+		if (*p)
+			*p++ = ';';
+	}
+}
+
 static char *find_program(const char *name, int search)
 {
 	const char *path = NULL, *p;
@@ -1547,15 +1570,26 @@ char *realpath(const char *path, char *resolved)
 	return strcpy(resolved, buf);
 }
 
+/* utime(), but with the right errno for a missing file:  with the long
+ * file name API Open Watcom's utime() gives ENOMEM */
+static int dos_utime(const char *path, struct utimbuf *ub)
+{
+	struct stat st;
+
+	if (stat(path, &st) != 0)
+		return -1;
+	return utime(path, ub);
+}
+
 int utimes(const char *path, const struct timeval tv[2])
 {
 	struct utimbuf ub;
 
 	if (!tv)
-		return utime(path, NULL);
+		return dos_utime(path, NULL);
 	ub.actime = tv[0].tv_sec;
 	ub.modtime = tv[1].tv_sec;
-	return utime(path, &ub);
+	return dos_utime(path, &ub);
 }
 
 int utimensat(int dirfd, const char *path, const struct timespec ts[2], int flags)
@@ -1570,14 +1604,14 @@ int utimensat(int dirfd, const char *path, const struct timespec ts[2], int flag
 		return -1;
 	}
 	if (!ts || (ts[0].tv_nsec == UTIME_NOW && ts[1].tv_nsec == UTIME_NOW))
-		return utime(path, NULL);
+		return dos_utime(path, NULL);
 	if (stat(path, &st) != 0)
 		return -1;
 	ub.actime = ts[0].tv_nsec == UTIME_OMIT ? st.st_atime
 		: ts[0].tv_nsec == UTIME_NOW ? time(NULL) : ts[0].tv_sec;
 	ub.modtime = ts[1].tv_nsec == UTIME_OMIT ? st.st_mtime
 		: ts[1].tv_nsec == UTIME_NOW ? time(NULL) : ts[1].tv_sec;
-	return utime(path, &ub);
+	return dos_utime(path, &ub);
 }
 
 int futimens(int fd, const struct timespec ts[2])

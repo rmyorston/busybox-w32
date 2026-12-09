@@ -248,7 +248,7 @@ WLINK_LIBS	:= ws2_32 bcrypt secur32 advapi32 shell32 user32 kernel32
 # busybox-w32 does with MinGW
 WLINK_DIRECTIVES := @$(srctree)/watcom/nt/imports.lnk file $(WATCOM)/lib386/nt/binmode.obj
 else ifeq ($(CONFIG_WATCOM_DOS),y)
-CFLAGS		+= -bdos4g -Iwatcom/dos -Iwatcom/include -I$(WATCOM)/h
+CFLAGS		+= -bdos4g -D__WATCOM_LFN__ -Iwatcom/dos -Iwatcom/include -I$(WATCOM)/h
 EXEEXT		:= .exe
 WLINK_SYSTEM	:= $(if $(CONFIG_WATCOM_DOS_DOS4GW),dos4g,dos32a)
 WLINK_LIBS	:=

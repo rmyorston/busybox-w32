@@ -285,6 +285,12 @@ int setpriority(int which, int who, int prio);
 #define execv(p, a)     bb_dos_execve(p, a, NULL, 0)
 #define execve(p, a, e) bb_dos_execve(p, a, e, 0)
 #define execvp(p, a)    bb_dos_execve(p, a, NULL, 1)
+/* Change the ':' separators in a Unix style PATH to ';', leaving drive
+ * letters (C:) alone */
+void bb_dos_fix_pathvar(char *path);
+/* PATH with .com, .exe or .bat added as needed, if that's a program:
+ * a malloced string, or NULL */
+char *bb_dos_program_path(const char *path);
 int bb_dos_execve(const char *path, char *const argv[], char *const envp[], int search);
 int execlp(const char *file, const char *arg0, ...);
 /* popen() and pclose() use a temporary file */

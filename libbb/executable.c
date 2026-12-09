@@ -51,9 +51,9 @@ char* FAST_FUNC find_executable(const char *name, const char **PATHp)
 		int ex;
 
 		if (sz != 0) {
-#if ENABLE_PLATFORM_MINGW32
+#if ENABLE_PLATFORM_MINGW32 || ENABLE_WATCOM_DOS
 			// Strip trailing slash from path
-			if (is_dir_sep(end[-1]))
+			if (end[-1] == '/' || end[-1] == '\\')
 				--sz;
 			if (sz == 0)	// "/" in PATH, unlikely but not impossible
 				p = xasprintf("%.*s/%s" + 4, name);
@@ -73,6 +73,16 @@ char* FAST_FUNC find_executable(const char *name, const char **PATHp)
 #if ENABLE_PLATFORM_MINGW32
 		{
 			char *w = file_is_win32_exe(p);
+			ex = w != NULL;
+			if (ex) {
+				free(p);
+				p = w;
+			}
+		}
+#elif ENABLE_WATCOM_DOS
+		{
+			/* NAME, NAME.COM, NAME.EXE, NAME.BAT or a #! script */
+			char *w = bb_dos_program_path(p);
 			ex = w != NULL;
 			if (ex) {
 				free(p);

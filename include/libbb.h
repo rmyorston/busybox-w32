@@ -2789,6 +2789,13 @@ extern const char bbvar[] ALIGN1;
 #define BB_SYSTEMROOT bbafter(BB_TERMINAL_MODE)
 #define BB_CRITICAL_ERROR_DIALOGS bbafter(BB_SYSTEMROOT)
 #endif
+#if ENABLE_WATCOM_DOS
+/* DOS separates PATH with ';' (':' follows drive letters) */
+# undef PATH_SEP
+# undef PATH_SEP_STR
+# define PATH_SEP ';'
+# define PATH_SEP_STR ";"
+#endif
 
 /* Stored without terminating NUL */
 extern const char bb_SWAPSPACE2[sizeof("SWAPSPACE2")-1];

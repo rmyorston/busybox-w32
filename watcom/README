@@ -187,8 +187,15 @@ prompt).  What the compatibility layer does instead:
     into 8.3 names (XXXXXX.TMP):  DOS would otherwise silently shorten
     them, possibly to the name of an existing file.
   * rename() replaces an existing file, as POSIX requires.
+  * Long file names are used where DOS provides them (Windows 9x,
+    DOSBox-X, or a driver such as DOSLFN), through Open Watcom's LFN
+    library (built with __WATCOM_LFN__);  otherwise names are 8.3.
   * Files and redirected stdin/stdout/stderr are in binary mode, the
     console in text mode.  Path names may use / or \;  busybox shows /.
+  * PATH is separated by ';', as in DOS.  The shell changes the ':'
+    separators of a Unix style PATH (PATH=/bin:$PATH) into ';', as
+    busybox-w32's ash does on Windows, and finds programs with or
+    without .COM, .EXE or .BAT.
   * Without TZ, times are taken as UTC (Open Watcom would otherwise
     assume US Eastern time).
   * COMMAND.COM can't redirect stderr:  with BB_STDERR=FILE set, error
@@ -197,9 +204,9 @@ prompt).  What the compatibility layer does instead:
 There are no background jobs (&), no job control and no command line
 editing in the shell, and signals other than Ctrl-C don't exist.
 
-The DOS port has been tested in DOSBox only, without long file name
-support (so all names were 8.3), and the shell only with scripts.  Open Watcom's DOS library uses the
-long file name API (int 21h, AX=71xxh) where DOS provides it.
+The DOS port has been tested in DOSBox (8.3 names) and DOSBox-X (long
+file names), where busybox's own testsuite runs with the shell;  not
+yet on real MS-DOS, FreeDOS or Windows 9x.
 
 
 How it works

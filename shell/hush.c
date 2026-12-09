@@ -2501,6 +2501,11 @@ static int set_local_var(char *str, unsigned flags)
 		bb_simple_error_msg_and_die("BUG in setvar");
 
 	name_len = eq_sign - str + 1; /* including '=' */
+#if ENABLE_WATCOM_DOS
+	/* PATH=/x:$PATH:  DOS separates PATH with ';' */
+	if (name_len == 5 && strncmp(str, "PATH", 4) == 0)
+		bb_dos_fix_pathvar(eq_sign + 1);
+#endif
 	cur_pp = &G.top_var;
 	while ((cur = *cur_pp) != NULL) {
 		if (strncmp(cur->varstr, str, name_len) != 0) {
