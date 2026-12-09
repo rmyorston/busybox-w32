@@ -47,10 +47,14 @@ int FAST_FUNC vasprintf(char **string_ptr, const char *format, va_list p)
 
 	/* Note: can't use xstrdup/xmalloc, they call vasprintf (us) on failure! */
 
-	if (r < 128) {
+	if (r >= 0 && r < 128) {
 		va_end(p2);
-		*string_ptr = strdup(buf);
-		return (*string_ptr ? r : -1);
+		/* not strdup: the result may contain NULs (e.g. "%c" with '\0') */
+		*string_ptr = malloc(r+1);
+		if (!*string_ptr)
+			return -1;
+		memcpy(*string_ptr, buf, r+1);
+		return r;
 	}
 
 	*string_ptr = malloc(r+1);

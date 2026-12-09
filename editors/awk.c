@@ -3699,7 +3699,7 @@ static var *evaluate(node *op, var *res)
 				v &= 0x7fffffffffffffffULL;
 # endif
 				R_d = (double)v / 0x8000000000000000ULL;
-#elif ENABLE_PLATFORM_MINGW32 && RAND_MAX == 0x7fff
+#elif (ENABLE_PLATFORM_MINGW32 || defined(__WATCOMC__)) && RAND_MAX == 0x7fff
 				/* 45 bits of randomness ought to be enough for anyone */
 				uint64_t v = ((uint64_t)rand() << 18) |
 								((uint64_t)rand() << 33) |

@@ -315,6 +315,7 @@ typedef uint64_t bb__aliased_uint64_t FIX_ALIASING;
 #define get_unaligned_be32(buf) ({ uint32_t v; move_from_unaligned32(v, buf); SWAP_BE32(v); })
 #else
 /* Open Watcom doesn't support statement expressions */
+#include <string.h> /* memcpy */
 static inline uint16_t bb_get_unaligned_le16(const void *buf)
 {
 	uint16_t v;
@@ -554,12 +555,17 @@ typedef unsigned smalluint;
 # undef HAVE_VASPRINTF
 # undef HAVE_STRVERSCMP
 #elif defined(__WATCOMC__)
+/* Open Watcom's Linux C library */
+# undef HAVE_CLEARENV
+# undef HAVE_FDATASYNC
 # undef HAVE_MEMPCPY
 # undef HAVE_DPRINTF
-# undef HAVE_GETLINE
 # undef HAVE_MEMRCHR
 # undef HAVE_MKDTEMP
+# undef HAVE_TTYNAME_R
+# undef HAVE_PTSNAME_R
 # undef HAVE_SETBIT
+# undef HAVE_SIGHANDLER_T
 # undef HAVE_STPCPY
 # undef HAVE_STPNCPY
 # undef HAVE_STRCASESTR
@@ -570,7 +576,8 @@ typedef unsigned smalluint;
 # undef HAVE_VASPRINTF
 # undef HAVE_UNLOCKED_STDIO
 # undef HAVE_UNLOCKED_LINE_OPS
-# undef HAVE_NET_ETHERNET_H
+# undef HAVE_PRINTF_PERCENTM
+# undef HAVE_WAIT3
 #endif
 
 #if defined(__CYGWIN__)

@@ -15,5 +15,11 @@ struct mntent {
 extern FILE *setmntent(const char *file, const char *mode);
 extern struct mntent *getmntent(FILE *stream);
 extern int endmntent(FILE *stream);
+extern struct mntent *getmntent_r(FILE *stream, struct mntent *me, char *buf, int buflen);
+extern int addmntent(FILE *stream, const struct mntent *me);
+extern char *hasmntopt(const struct mntent *me, const char *opt);
+#define MNTTYPE_SWAP "swap"
+#define MOUNTED "/etc/mtab"
+
 
 #endif

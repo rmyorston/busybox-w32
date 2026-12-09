@@ -1,0 +1,1 @@
+/* features.h placeholder for Open Watcom */
