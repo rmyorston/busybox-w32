@@ -635,6 +635,7 @@ struct vfork_ctx {
 	pid_t pid;
 	int status;
 	char saved[SAVE_NFD];
+	char cwd[_MAX_PATH];
 };
 static struct vfork_ctx vfork_ctx[VFORK_MAX];
 static int vfork_depth;
@@ -675,6 +676,11 @@ jmp_buf *bb_dos_vfork_begin(void)
 	c->status = 0;
 	for (fd = 0; fd < SAVE_NFD; fd++)
 		c->saved[fd] = bb_dos_dup2(fd, base + fd) == base + fd;
+	/* The current directory (and drive) belong to DOS, not to the
+	 * program:  a cd in the "child", or in a program it runs, would
+	 * stick.  Put it back in bb_dos_vfork_end(). */
+	if (!getcwd(c->cwd, sizeof(c->cwd)))
+		c->cwd[0] = '\0';
 	return &c->jb;
 }
 
@@ -694,6 +700,8 @@ pid_t bb_dos_vfork_end(void)
 	}
 	for (fd = 0; fd <= 2; fd++)
 		setmode(fd, isatty(fd) ? O_TEXT : O_BINARY);
+	if (c->cwd[0])
+		bb_dos_chdir(c->cwd);
 	vfork_depth--;
 	if (nzombies < MAX_ZOMBIES) {
 		zombies[nzombies].pid = c->pid;
@@ -1243,6 +1251,22 @@ int fchown(int fd, uid_t uid, gid_t gid)
 	return 0;
 }
 
+/* DOS has only a read-only attribute, and only for files.  Leave
+ * directories alone, and don't pass the file type bits:  DOSBox-X
+ * keeps attributes it can't store in hidden files, and a directory
+ * holding one can't be removed. */
+#undef chmod
+int bb_dos_chmod(const char *path, mode_t mode)
+{
+	struct stat st;
+
+	if (stat(path, &st) != 0)
+		return -1;
+	if (S_ISDIR(st.st_mode))
+		return 0;
+	return chmod(path, mode & 07777);
+}
+
 int fchmod(int fd, mode_t mode)
 {
 	(void)fd; (void)mode;
@@ -1779,6 +1803,13 @@ static void copy_stat(struct bb_dos_stat *d, const struct stat *s)
 	d->st_ctime = s->st_ctime;
 	d->st_blksize = 4096;
 	d->st_blocks = (s->st_size + 511) / 512;
+	if (S_ISDIR(s->st_mode)) {
+		/* as on Windows:  a directory takes no blocks, and has at
+		 * least two links, so du counts one named twice only once */
+		d->st_blocks = 0;
+		if (d->st_nlink < 2)
+			d->st_nlink = 2;
+	}
 }
 
 /* an inode number for a file:  a hash of its full, upper case path */

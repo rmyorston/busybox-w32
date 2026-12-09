@@ -18,6 +18,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <stdlib.h>
+/* Open Watcom's DOS and Windows headers say 255 */
+#undef EXIT_FAILURE
+#define EXIT_FAILURE 1
 #include <stdio.h>
 #include <string.h>
 #include <signal.h>
@@ -316,6 +319,9 @@ int chown(const char *path, uid_t uid, gid_t gid);
 int lchown(const char *path, uid_t uid, gid_t gid);
 int fchown(int fd, uid_t uid, gid_t gid);
 int fchmod(int fd, mode_t mode);
+int bb_dos_chmod(const char *path, mode_t mode);
+#undef chmod
+#define chmod(p, m) bb_dos_chmod(p, m)
 mode_t umask(mode_t mask);
 char *getlogin(void);
 int getlogin_r(char *buf, size_t size);

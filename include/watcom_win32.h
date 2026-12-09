@@ -18,6 +18,9 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <stdlib.h>
+/* Open Watcom's DOS and Windows headers say 255 */
+#undef EXIT_FAILURE
+#define EXIT_FAILURE 1
 #include <string.h>
 #include <strings.h>
 #include <signal.h>
