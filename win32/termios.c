@@ -4,16 +4,18 @@ int FAST_FUNC
 tcsetattr(int fd, int mode UNUSED_PARAM, const struct termios *t)
 {
 	HANDLE h;
+	int ret = -1;
 
 	fd = open("CONIN$", O_RDWR);
+	if (fd == -1)
+		return -1;
 	h = (HANDLE)_get_osfhandle(fd);
-	if (fd != -1 && SetConsoleMode(h, t->w_mode) != 0) {
-		close(fd);
-		return 0;
-	}
-
-	errno = err_win_to_posix();
-	return -1;
+	if (SetConsoleMode(h, t->w_mode) != 0)
+		ret = 0;
+	else
+		errno = err_win_to_posix();
+	close(fd);
+	return ret;
 }
 
 int FAST_FUNC tcgetattr(int fd, struct termios *t)
@@ -21,8 +23,10 @@ int FAST_FUNC tcgetattr(int fd, struct termios *t)
 	HANDLE h;
 
 	fd = open("CONIN$", O_RDWR);
+	if (fd == -1)
+		return -1;
 	h = (HANDLE)_get_osfhandle(fd);
-	if (fd != -1 && GetConsoleMode(h, &t->w_mode) != 0) {
+	if (GetConsoleMode(h, &t->w_mode) != 0) {
 		t->c_cc[VINTR] = 3;	// ctrl-c
 		t->c_cc[VEOF] = 4;	// ctrl-d
 
@@ -36,6 +40,7 @@ int FAST_FUNC tcgetattr(int fd, struct termios *t)
 	}
 
 	errno = err_win_to_posix();
+	close(fd);
 	return -1;
 }
 
