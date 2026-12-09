@@ -3,7 +3,7 @@ Building busybox-w32 with Microsoft Visual C++
 
 This is an experimental build of busybox-w32 with Microsoft's C
 compiler, cl.exe, from Visual Studio 2022 or the Visual Studio Build
-Tools.  Both 64-bit (x64) and 32-bit (x86) Windows executables can be
+Tools.  64-bit (x64), 32-bit (x86) and ARM64 Windows executables can be
 built:  which one you get depends on which compiler is on the PATH,
 exactly as for any other MSVC project.
 
@@ -13,8 +13,9 @@ choose CONFIG_PLATFORM_MINGW32 as usual and "Microsoft Visual C++" under
 mingw64_defconfig with that option set.
 
 Tested with MSVC 14.44 (Visual Studio 2022 17.14) and Windows SDK
-10.0.26100, run under Wine on Linux, for both x64 and x86.  It has not
-yet been tried on a real Windows system.
+10.0.26100, run under Wine on Linux, for x64 and x86.  The ARM64 build
+was only compiled and linked (with the HostX64.TargetARM64 compiler),
+not run.  None of it has yet been tried on a real Windows system.
 
 There are two ways to build:  with nmake alone, for the configuration
 in msvc_defconfig, or with the usual kbuild machinery (GNU make), for
@@ -27,14 +28,15 @@ Building with nmake only
 This needs nothing but Visual Studio:  no GNU make, no shell, no other
 tools.  Open a developer command prompt ("x64 Native Tools Command
 Prompt for VS 2022" for a 64-bit busybox, "x86 Native Tools ..." for a
-32-bit one), go to the top of the source tree and run
+32-bit one, "ARM64 Native Tools ..." or "x64_arm64 Cross Tools ..." for
+ARM64), go to the top of the source tree and run
 
     nmake -f msvc\nmake\busybox.mak
 
 The result is nbuild\busybox.exe, plus a map file next to it.
 'nmake -f msvc\nmake\busybox.mak clean' removes the nbuild directory.
 Header files aren't tracked as dependencies:  after changing a header,
-clean first.  When switching between x64 and x86, clean too.
+clean first.  When switching between x64, x86 and ARM64, clean too.
 
 msvc\nmake\busybox.mak and the headers in msvc\nmake\include\ (the ones
 kbuild generates:  autoconf.h, the applet tables, the usage texts, ...)
@@ -78,11 +80,11 @@ environment, and type make.exe, as busybox has a make applet of its own.
 On Linux, the Microsoft tools can be run with Wine.  The compiler,
 linker and librarian are in the Visual Studio package
 Microsoft.VC.<version>.Tools.HostX64.TargetX64.base (and TargetX86 for
-32-bit), the C runtime and Windows SDK can be fetched with xwin
-(https://github.com/Jake-Shadle/xwin).  Note that you must accept
-Microsoft's licence for them.  Then, with INCLUDE and LIB set to
-Windows-style paths of the xwin directories and the tools on Wine's
-PATH (WINEPATH):
+32-bit, TargetARM64 for ARM64), the C runtime and Windows SDK can be
+fetched with xwin (https://github.com/Jake-Shadle/xwin), using its
+--arch option for ARM64.  Note that you must accept Microsoft's
+licence for them.  Then, with INCLUDE and LIB set to Windows-style
+paths of the xwin directories and the tools on Wine's PATH (WINEPATH):
 
     make -f /path/to/busybox-w32/Makefile KBUILD_SRC=/path/to/busybox-w32 \
         msvc_defconfig

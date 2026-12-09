@@ -168,6 +168,8 @@ prompt).  What the compatibility layer does instead:
     starts.  So a pipeline that never ends on its own (yes | head)
     never ends on DOS either, and interactive pipelines don't work.
     Command substitution and here documents use the same mechanism.
+    The files go in %TMP%:  with a RAM drive (RAMDRIVE.SYS, XMSDSK,
+    ...) at R:, 'set TMP=R:\' keeps them in memory.
   * /dev/null and /dev/tty are the NUL and CON devices;  reading
     /dev/null gives an empty file.
   * Compressed archives (tar -z/-j/-J, unzip of compressed members) are
