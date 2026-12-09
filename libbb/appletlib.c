@@ -1316,10 +1316,10 @@ int main(int argc UNUSED_PARAM, char **argv)
 #endif
 
 #if ENABLE_PLATFORM_MINGW32 && defined(__WATCOMC__)
-	/* pick up the file descriptors our parent passed, and the name
-	 * we were run as */
+	/* pick up the file descriptors our parent passed, and split the
+	 * command line the way MSVCRT does */
 	bb_watcom_inherit_fds();
-	argv[0] = bb_watcom_argv0(argv[0]);
+	argv = bb_watcom_argv(&argc, argv);
 #endif
 
 	/* Tweak malloc for reduced memory consumption */

@@ -246,31 +246,91 @@ void bb_watcom_inherit_fds(void)
 }
 
 /*
- * Open Watcom's startup code sets argv[0] to the module's path, but
- * busybox needs the name it was run as (e.g. "sh" when a shell spawns
- * a subshell):  take it from the command line instead.
+ * Open Watcom's startup code splits the command line differently from
+ * MSVCRT:  it sets argv[0] to the module's path rather than the name we
+ * were run as (busybox needs that, e.g. "sh" when a shell spawns a
+ * subshell), mishandles backslashes before a double quote and drops
+ * empty arguments.  Split the command line again with MSVCRT's rules,
+ * which are what busybox's own spawn code (quote_arg()) and other
+ * programs such as GNU make expect.
  */
-char *bb_watcom_argv0(char *argv0)
+char **bb_watcom_argv(int *argcp, char **argv)
 {
 	const char *cmd = GetCommandLineA();
-	const char *start, *end;
-	char *name;
+	char **nargv;
+	char *buf, *d;
+	int argc = 0;
 
 	if (!cmd)
-		return argv0;
+		return argv;
+
+	/* each argument needs at most its own length plus a NUL, and
+	 * there are at most strlen(cmd)/2 + 1 of them */
+	buf = d = xmalloc(2 * strlen(cmd) + 2);
+	nargv = xzalloc((strlen(cmd) / 2 + 2) * sizeof(*nargv));
+
 	while (*cmd == ' ' || *cmd == '\t')
 		cmd++;
+
+	/* argv[0]:  up to the first blank or, if quoted, the closing
+	 * quote;  backslashes are not special */
+	nargv[argc++] = d;
 	if (*cmd == '"') {
-		start = ++cmd;
-		end = strchr(start, '"');
-		if (!end)
-			end = start + strlen(start);
+		for (cmd++; *cmd && *cmd != '"'; )
+			*d++ = *cmd++;
+		if (*cmd)
+			cmd++;
 	} else {
-		start = cmd;
-		end = start + strcspn(start, " \t");
+		while (*cmd && *cmd != ' ' && *cmd != '\t')
+			*d++ = *cmd++;
 	}
-	if (end == start)
-		return argv0;
-	name = xstrndup(start, end - start);
-	return name;
+	*d++ = '\0';
+
+	for (;;) {
+		int inquote = 0;
+
+		while (*cmd == ' ' || *cmd == '\t')
+			cmd++;
+		if (!*cmd)
+			break;
+
+		nargv[argc++] = d;
+		while (*cmd) {
+			if (!inquote && (*cmd == ' ' || *cmd == '\t'))
+				break;
+			if (*cmd == '\\') {
+				int n = 0;
+
+				while (*cmd == '\\') {
+					cmd++;
+					n++;
+				}
+				if (*cmd == '"') {
+					/* 2n backslashes + quote:  n backslashes,
+					 * and the quote is special;  2n+1:  n
+					 * backslashes and a literal quote */
+					memset(d, '\\', n / 2);
+					d += n / 2;
+					if (n & 1)
+						*d++ = *cmd++;
+				} else {
+					memset(d, '\\', n);
+					d += n;
+				}
+			} else if (*cmd == '"') {
+				cmd++;
+				if (inquote && *cmd == '"')
+					/* "" in a quoted string is a literal quote */
+					*d++ = *cmd++;
+				else
+					inquote = !inquote;
+			} else {
+				*d++ = *cmd++;
+			}
+		}
+		*d++ = '\0';
+	}
+	nargv[argc] = NULL;
+	*argcp = argc;
+	return nargv;
 }

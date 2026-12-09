@@ -156,7 +156,10 @@ Open Watcom NT C library differences that are worked around:
     file descriptors 0-2 to the child.  watcom_compat-win32.c has a
     replacement that passes the descriptor table the way MSVCRT does
     (STARTUPINFO.lpReserved2), and picks it up again at startup.
-  * argv[0] is set from the module path, not the command line.
+  * The startup code splits the command line differently from MSVCRT:
+    argv[0] is the module's path, backslashes before a double quote are
+    mishandled and empty arguments are dropped.  The command line is
+    split again with MSVCRT's rules at the start of main().
   * _open_osfhandle() ignores _fmode and opens in text mode;  standard
     input/output are also in text mode.  binmode.obj is linked in and
     everything is switched to binary mode.
