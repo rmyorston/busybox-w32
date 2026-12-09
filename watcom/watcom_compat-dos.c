@@ -105,8 +105,6 @@ void bb_dos_init(int *argcp, char ***argvp)
 	char *s;
 	int fd;
 
-	/* room for the descriptors that vfork() saves */
-	_grow_handles(SAVE_BASE + VFORK_MAX * SAVE_NFD + 10);
 	/* binmode.obj doesn't change the standard handles */
 	for (fd = 0; fd <= 2; fd++)
 		setmode(fd, isatty(fd) ? O_TEXT : O_BINARY);
@@ -650,11 +648,21 @@ static struct zombie {
 } zombies[MAX_ZOMBIES];
 static int nzombies;
 
+static int handles_grown;
+
 jmp_buf *bb_dos_vfork_begin(void)
 {
 	struct vfork_ctx *c;
 	int fd, base;
 
+	if (!handles_grown) {
+		/* Room for the descriptors that vfork() saves.  Only when
+		 * needed:  DOSBox-X doesn't give back the memory for a
+		 * bigger handle table, and runs out after a few hundred
+		 * programs that ask for one. */
+		_grow_handles(SAVE_BASE + VFORK_MAX * SAVE_NFD + 10);
+		handles_grown = 1;
+	}
 	if (vfork_depth >= VFORK_MAX) {
 		static const char msg[] = "vfork: too deeply nested\r\n";
 		write(STDERR_FILENO, msg, sizeof(msg) - 1);
