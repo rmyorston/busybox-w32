@@ -22,6 +22,7 @@ Config.in
 /busybox_old
 /busybox_old.exe
 /busybox_unstripped*
+/wbuild_*/
 
 #
 # Backups / patches
@@ -68,3 +69,4 @@ TAGS
 # release description for tarball
 #
 .frp_describe
+/nbuild/

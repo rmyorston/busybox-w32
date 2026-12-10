@@ -286,7 +286,7 @@ static int external_exists(const char *name, const char *path)
 {
 	const char *path0, *path1, *ret;
 
-	path0 = path1 = xstrdup(path ?: getenv("PATH"));
+	path0 = path1 = xstrdup(path ? path : getenv("PATH"));
 	ret = find_executable(name, &path1);
 	free((void *)ret);
 	free((void *)path0);
@@ -814,7 +814,7 @@ static void install_links(const char *busybox, int use_symbolic_links,
 	for (i = 0; i < ARRAY_SIZE(applet_main); i++) {
 #  if ENABLE_PLATFORM_MINGW32
 		fpc = xasprintf("%s%s/%s.exe", sd,
-				custom_install_dir ?: install_dir[APPLET_INSTALL_LOC(i)],
+				custom_install_dir ? custom_install_dir : install_dir[APPLET_INSTALL_LOC(i)],
 				appname);
 #  else
 		fpc = concat_path_file(
@@ -1296,6 +1296,14 @@ get_script_content(unsigned n UNUSED_PARAM)
 #endif /* defined(SINGLE_APPLET_MAIN) */
 
 
+#if defined(_MSC_VER)
+static void msvc_invalid_parameter(const wchar_t *expr UNUSED_PARAM,
+		const wchar_t *func UNUSED_PARAM, const wchar_t *file UNUSED_PARAM,
+		unsigned line UNUSED_PARAM, uintptr_t reserved UNUSED_PARAM)
+{
+}
+#endif
+
 #if ENABLE_BUILD_LIBBUSYBOX
 int lbb_main(char **argv)
 #else
@@ -1313,6 +1321,17 @@ int main(int argc UNUSED_PARAM, char **argv)
 	extern char _end[] __attribute__((weak));
 	unsigned end_len = (-(int)_end) & 0xfff;
 	printf("_end:%p %u bytes\n", &_end, end_len);
+#endif
+
+#if ENABLE_PLATFORM_MINGW32 && defined(__WATCOMC__)
+	/* pick up the file descriptors our parent passed, and split the
+	 * command line the way MSVCRT does */
+	bb_watcom_inherit_fds();
+	argv = bb_watcom_argv(&argc, argv);
+	bb_watcom_fix_tz();
+#endif
+#if ENABLE_WATCOM_DOS
+	bb_dos_init(&argc, &argv);
 #endif
 
 	/* Tweak malloc for reduced memory consumption */
@@ -1372,7 +1391,18 @@ int main(int argc UNUSED_PARAM, char **argv)
 	change_critical_error_dialogs(getenv(BB_CRITICAL_ERROR_DIALOGS));
 #endif
 
-#if defined(__MINGW64_VERSION_MAJOR)
+#if defined(_MSC_VER)
+	/* MinGW-w64 gets binary mode for all files from _fmode in mingw.c */
+	_set_fmode(_O_BINARY);
+	/* Given an invalid parameter (e.g. _get_osfhandle(-1)), a function
+	 * in msvcrt.dll, which the MinGW builds use, fails with EINVAL;
+	 * by default the UCRT ends the program.  Fail instead. */
+	_set_invalid_parameter_handler(msvc_invalid_parameter);
+	/* The static UCRT buffers stderr when it isn't a console, so that
+	 * a write() to fd 2 would overtake earlier fprintf(stderr, ...). */
+	setvbuf(stderr, NULL, _IONBF, 0);
+#endif
+#if defined(__MINGW64_VERSION_MAJOR) || defined(_MSC_VER)
 	if ( stdin ) {
 		_setmode(fileno(stdin), _O_BINARY);
 	}

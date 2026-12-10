@@ -104,7 +104,7 @@
 
 #include <sys/types.h>
 #include <sys/stat.h>
-#ifndef __MINGW32__
+#ifndef _WIN32
 #include <sys/mman.h>
 #endif
 #include <errno.h>
@@ -114,8 +114,9 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <limits.h>
+#include <stdint.h>
 #include <ctype.h>
-#ifndef __MINGW32__
+#ifndef _WIN32
 #include <arpa/inet.h>
 #endif
 //bbox disabled: #include <alloca.h>
@@ -131,8 +132,12 @@
 #define O_BINARY 0
 #endif
 
-#ifdef __MINGW32__
+#ifdef _WIN32
+#ifdef __GNUC__
 #define UNUSED __attribute__ ((__unused__))
+#else
+#define UNUSED
+#endif
 
 /* Workaround specifically for fixdep */
 #define PROT_READ 0
@@ -141,7 +146,7 @@ void *mmap(void *start UNUSED, size_t size, int prot UNUSED,
 	   int flags UNUSED, int fd, off_t offset UNUSED)
 {
 	void *p;
-	void *curP;
+	char *curP;
 	ssize_t readB;
 
 	p = malloc(size);

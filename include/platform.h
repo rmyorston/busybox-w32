@@ -8,7 +8,9 @@
 #define BB_PLATFORM_H 1
 
 #if ENABLE_PLATFORM_MINGW32
-# if !defined(__MINGW32__) /* HOSTCC is called */
+# if !defined(__MINGW32__) && !(defined(__WATCOMC__) && defined(__NT__)) \
+  && !defined(_MSC_VER)
+   /* HOSTCC is called */
 #  undef ENABLE_PLATFORM_MINGW32
 # else
 #  undef __USE_MINGW_ANSI_STDIO
@@ -29,6 +31,15 @@
 		((__GNUC__ << 16) + __GNUC_MINOR__ >= ((maj) << 16) + (min))
 #else
 # define __GNUC_PREREQ(maj, min) 0
+#endif
+
+/* Open Watcom and Microsoft's compiler lack GNU C extensions that busybox
+ * otherwise uses:  statement expressions, typeof, variable length arrays,
+ * inline asm and __attribute__ (including packed structures). */
+#if defined(__WATCOMC__) || defined(_MSC_VER)
+# define BB_NO_GNU_C 1
+#else
+# define BB_NO_GNU_C 0
 #endif
 
 /* __restrict is known in EGCS 1.2 and above. */
@@ -193,7 +204,7 @@
 # define bswap_64 __bswap64
 # define bswap_32 __bswap32
 # define bswap_16 __bswap16
-#elif ENABLE_PLATFORM_MINGW32
+#elif ENABLE_PLATFORM_MINGW32 || ENABLE_WATCOM_DOS
 # define __BIG_ENDIAN 0
 # define __LITTLE_ENDIAN 1
 # define __BYTE_ORDER __LITTLE_ENDIAN
@@ -308,17 +319,57 @@ typedef uint64_t bb__aliased_uint64_t FIX_ALIASING;
 #endif
 
 /* Unaligned, fixed-endian accessors */
+#if !BB_NO_GNU_C
 #define get_unaligned_le16(buf) ({ uint16_t v; move_from_unaligned16(v, buf); SWAP_LE16(v); })
 #define get_unaligned_le32(buf) ({ uint32_t v; move_from_unaligned32(v, buf); SWAP_LE32(v); })
 #define get_unaligned_be32(buf) ({ uint32_t v; move_from_unaligned32(v, buf); SWAP_BE32(v); })
+#else
+/* no statement expressions */
+#include <string.h> /* memcpy */
+static inline uint16_t bb_get_unaligned_le16(const void *buf)
+{
+	uint16_t v;
+	move_from_unaligned16(v, buf);
+	return SWAP_LE16(v);
+}
+static inline uint32_t bb_get_unaligned_le32(const void *buf)
+{
+	uint32_t v;
+	move_from_unaligned32(v, buf);
+	return SWAP_LE32(v);
+}
+static inline uint32_t bb_get_unaligned_be32(const void *buf)
+{
+	uint32_t v;
+	move_from_unaligned32(v, buf);
+	return SWAP_BE32(v);
+}
+#define get_unaligned_le16(buf) bb_get_unaligned_le16(buf)
+#define get_unaligned_le32(buf) bb_get_unaligned_le32(buf)
+#define get_unaligned_be32(buf) bb_get_unaligned_be32(buf)
+#endif
 #define put_unaligned_le32(val, buf) move_to_unaligned32(buf, SWAP_LE32(val))
 #define put_unaligned_be32(val, buf) move_to_unaligned32(buf, SWAP_BE32(val))
 
 /* unxz needs an aligned fixed-endian accessor.
  * (however, the compiler does not realize it's aligned, the cast is still necessary)
  */
+#if !BB_NO_GNU_C
 #define get_le32(u32p) ({ uint32_t v = *(bb__aliased_uint32_t*)(u32p); SWAP_LE32(v); })
+#else
+#define get_le32(u32p) get_unaligned_le32(u32p)
+#endif
 
+
+/* Variable length arrays.  Open Watcom and MSVC don't support them:  use
+ * alloca.  Don't use sizeof() on the array.
+ */
+#if BB_NO_GNU_C
+# include <malloc.h>
+# define BB_VLA(type, name, n) type *name = alloca((n) * sizeof(type))
+#else
+# define BB_VLA(type, name, n) type name[n]
+#endif
 
 /* ---- Size-saving "small" ints (arch-dependent) ----------- */
 
@@ -507,12 +558,58 @@ typedef unsigned smalluint;
 # undef HAVE_PRINTF_PERCENTM
 #endif
 
-#if defined(__WATCOMC__)
+#if defined(_MSC_VER) && ENABLE_PLATFORM_MINGW32
+/* MSVC:  in addition to the MinGW settings above */
+# undef HAVE_MEMPCPY
+# undef HAVE_USLEEP
+#endif
+
+#if defined(__WATCOMC__) && ENABLE_PLATFORM_MINGW32
+/* Open Watcom on Windows:  in addition to the MinGW settings above */
+# undef HAVE_MEMPCPY
+# undef HAVE_USLEEP
+# undef HAVE_VASPRINTF
+# undef HAVE_STRVERSCMP
+#elif defined(__WATCOMC__) && ENABLE_WATCOM_DOS
+/* Open Watcom's DOS C library */
+# undef HAVE_CLEARENV
+# undef HAVE_FDATASYNC
+# undef HAVE_MEMPCPY
 # undef HAVE_DPRINTF
 # undef HAVE_GETLINE
 # undef HAVE_MEMRCHR
 # undef HAVE_MKDTEMP
+# undef HAVE_MNTENT_H
+# undef HAVE_TTYNAME_R
+# undef HAVE_PTSNAME_R
 # undef HAVE_SETBIT
+# undef HAVE_SIGHANDLER_T
+# undef HAVE_STPCPY
+# undef HAVE_STPNCPY
+# undef HAVE_STRCASESTR
+# undef HAVE_STRCHRNUL
+# undef HAVE_STRSEP
+# undef HAVE_STRSIGNAL
+# undef HAVE_STRVERSCMP
+# undef HAVE_SYS_STATFS_H
+# undef HAVE_VASPRINTF
+# undef HAVE_UNLOCKED_STDIO
+# undef HAVE_UNLOCKED_LINE_OPS
+# undef HAVE_PRINTF_PERCENTM
+# undef HAVE_WAIT3
+# undef HAVE_XTABS
+#elif defined(__WATCOMC__)
+/* Open Watcom's Linux C library */
+# undef HAVE_CLEARENV
+# undef HAVE_FDATASYNC
+# undef HAVE_MEMPCPY
+# undef HAVE_DPRINTF
+# undef HAVE_MEMRCHR
+# undef HAVE_MKDTEMP
+# undef HAVE_TTYNAME_R
+# undef HAVE_PTSNAME_R
+# undef HAVE_SETBIT
+# undef HAVE_SIGHANDLER_T
 # undef HAVE_STPCPY
 # undef HAVE_STPNCPY
 # undef HAVE_STRCASESTR
@@ -523,7 +620,8 @@ typedef unsigned smalluint;
 # undef HAVE_VASPRINTF
 # undef HAVE_UNLOCKED_STDIO
 # undef HAVE_UNLOCKED_LINE_OPS
-# undef HAVE_NET_ETHERNET_H
+# undef HAVE_PRINTF_PERCENTM
+# undef HAVE_WAIT3
 #endif
 
 #if defined(__CYGWIN__)
@@ -665,7 +763,7 @@ extern char *stpncpy(char *p, const char *to_add, size_t n) FAST_FUNC;
 #define mempcpy bb__mempcpy
 static ALWAYS_INLINE void *mempcpy(void *dest, const void *src, size_t len)
 {
-	return memcpy(dest, src, len) + len;
+	return (char *)memcpy(dest, src, len) + len;
 }
 #endif
 

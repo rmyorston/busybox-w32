@@ -38,7 +38,7 @@
 #include <unistd.h>
 #include <limits.h>
 #include <sys/types.h>
-#ifndef __MINGW32__
+#ifndef _WIN32
 #include <sys/wait.h>
 #endif
 //bbox disabled: #include <alloca.h>
@@ -80,7 +80,7 @@ void usage (void)
  */
 void exec_kernel_doc(char **svec)
 {
-#ifndef __MINGW32__
+#ifndef _WIN32
 	pid_t pid;
 	int ret;
 #endif
@@ -88,7 +88,7 @@ void exec_kernel_doc(char **svec)
 	int rflen;
 
 	/* Make sure output generated so far are flushed */
-#ifdef __MINGW32__
+#ifdef _WIN32
 	fflush(stdout);
 	rflen  = strlen(getenv("SRCTREE"));
 	rflen += strlen(KERNELDOCPATH KERNELDOC);

@@ -1465,8 +1465,8 @@ static void remove_package(unsigned package_num, int noisy)
 	int package_name_length = strlen(package_name);
 	char **remove_files;
 	char **exclude_files;
-	char list_name[package_name_length + 25];
-	char conffile_name[package_name_length + 30];
+	BB_VLA(char, list_name, package_name_length + 25);
+	BB_VLA(char, conffile_name, package_name_length + 30);
 
 	if (noisy)
 		printf("Removing %s (%s)...\n", package_name, package_version);
@@ -1515,7 +1515,7 @@ static void purge_package(unsigned package_num)
 	unsigned status_num = search_status_hashtable(package_name);
 	char **remove_files;
 	char **exclude_files;
-	char list_name[strlen(package_name) + 25];
+	BB_VLA(char, list_name, strlen(package_name) + 25);
 
 	printf("Purging %s (%s)...\n", package_name, package_version);
 

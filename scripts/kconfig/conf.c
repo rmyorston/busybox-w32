@@ -154,7 +154,7 @@ static int conf_askvalue(struct symbol *sym, const char *def)
 			break;
 		}
 	case set_random:
-#ifdef __MINGW32__
+#ifdef _WIN32
 		fprintf(stderr, "set_random not supported\n");
 		exit(1);
 #else
@@ -376,7 +376,7 @@ static int conf_choice(struct menu *menu)
 				continue;
 			break;
 		case set_random:
-#ifdef __MINGW32__
+#ifdef _WIN32
 		fprintf(stderr, "set_random not supported\n");
 		exit(1);
 #else
@@ -537,7 +537,7 @@ int main(int ac, char **av)
 			input_mode = set_yes;
 			break;
 		case 'r':
-#ifdef __MINGW32__
+#ifdef _WIN32
 			fprintf(stderr, "set_random not supported\n");
 			exit(1);
 #else

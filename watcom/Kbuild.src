@@ -1,0 +1,28 @@
+# Makefile for busybox
+#
+# Compatibility code for building with Open Watcom.
+# (Uses lib-$(CONFIG_...) so that an empty lib.a is still made for
+# other compilers, as the top-level Makefile always links watcom/.)
+#
+# Licensed under GPLv2, see file LICENSE in this source tree.
+
+lib-y:=
+
+lib-$(CONFIG_COMPILER_WATCOM) += getopt.o
+lib-$(CONFIG_COMPILER_WATCOM) += printf.o
+ifeq ($(CONFIG_PLATFORM_MINGW32),y)
+lib-$(CONFIG_COMPILER_WATCOM) += watcom_compat-win32.o
+else ifeq ($(CONFIG_WATCOM_DOS),y)
+lib-y += watcom_compat-dos.o
+lib-y += watcom_compat-posix.o
+lib-y += glob.o
+lib-y += regex.o
+lib-y += actype.o
+lib-y += strptime.o
+else
+lib-$(CONFIG_COMPILER_WATCOM) += watcom_compat-linux.o
+lib-$(CONFIG_COMPILER_WATCOM) += watcom_compat-posix.o
+lib-$(CONFIG_COMPILER_WATCOM) += regex.o
+lib-$(CONFIG_COMPILER_WATCOM) += actype.o
+lib-$(CONFIG_COMPILER_WATCOM) += strptime.o
+endif

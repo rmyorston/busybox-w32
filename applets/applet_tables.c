@@ -103,7 +103,7 @@ int main(int argc, char **argv)
 	if (i < 0)
 		return 1;
 	dup2(i, 1);
-#ifdef __MINGW32__
+#ifdef _WIN32
 	close(i);
 #endif
 
@@ -119,7 +119,8 @@ int main(int argc, char **argv)
 
 	printf("#define KNOWN_APPNAME_OFFSETS %u\n\n", KNOWN_APPNAME_OFFSETS);
 	if (KNOWN_APPNAME_OFFSETS > 0) {
-		int ofs, offset[KNOWN_APPNAME_OFFSETS], index[KNOWN_APPNAME_OFFSETS];
+		/* not [KNOWN_APPNAME_OFFSETS]: not all compilers support VLAs */
+		int ofs, offset[8], index[8];
 		for (i = 0; i < KNOWN_APPNAME_OFFSETS; i++)
 			index[i] = i * NUM_APPLETS / KNOWN_APPNAME_OFFSETS;
 		ofs = 0;
@@ -239,12 +240,12 @@ int main(int argc, char **argv)
 
 	if (fclose(stdout))
 		return 1;
-#ifdef __MINGW32__
+#ifdef _WIN32
 	unlink(argv[1]);
 #endif
 	if (rename(tmp1, argv[1]))
 		return 1;
-#ifdef __MINGW32__
+#ifdef _WIN32
 	unlink(argv[2]);
 #endif
 	if (rename(tmp2, argv[2]))

@@ -2,10 +2,42 @@
 # Build system
 # ==========================================================================
 
+ifeq ($(CONFIG_COMPILER_WATCOM),y)
+EXTRAVERSION := $(EXTRAVERSION)-watcom
+endif
+
 BB_VER = $(VERSION).$(PATCHLEVEL).$(SUBLEVEL)$(EXTRAVERSION)
 export BB_VER
 SKIP_STRIP ?= n
 
+ifeq ($(CONFIG_COMPILER_WATCOM),y)
+# Open Watcom:
+# -std=c99    C99 mode
+# -Wc,-aa     allow non-constant initialisers for local aggregates
+# -Wc,-ai     turn off type checking on static initialisers
+# -Wc,-aq     turn off qualifier mismatch warnings for const/volatile
+# -Wc,-zev    allow arithmetic on void pointers
+# Only one -include is honoured:  watcom_prelude.h includes autoconf.h.
+CPPFLAGS += -std=c99 -Wc,-aa -Wc,-ai -Wc,-aq -Wc,-zev \
+	-Iinclude -Ilibbb \
+	$(if $(KBUILD_SRC),-Iinclude2 -I$(srctree)/include -I$(srctree)/libbb) \
+	-include $(srctree)/watcom/include/watcom_prelude.h \
+	-DNDEBUG \
+	$(if $(CONFIG_LFS),-D_LARGEFILE_SOURCE -D_LARGEFILE64_SOURCE -D_FILE_OFFSET_BITS=64) \
+	-DMINGW_VER=$(squote)$(quote)$(MINGW_VER)$(quote)$(squote) \
+	$(if $(CONFIG_PLATFORM_MINGW32),,-DBB_VER=$(squote)$(quote)$(BB_VER)$(quote)$(squote))
+else ifeq ($(CONFIG_COMPILER_MSVC),y)
+# Microsoft Visual C++, through msvc/msvc:  see msvc/README.
+# msvc_prelude.h removes __attribute__ and adds the POSIX types that
+# MSVC lacks.
+CPPFLAGS += \
+	-Iinclude -Ilibbb \
+	$(if $(KBUILD_SRC),-Iinclude2 -I$(srctree)/include -I$(srctree)/libbb) \
+	-include $(srctree)/msvc/include/msvc_prelude.h \
+	-include include/autoconf.h \
+	-DNDEBUG \
+	-DMINGW_VER=$(squote)$(quote)$(MINGW_VER)$(quote)$(squote)
+else
 # -std=gnu99 needed for [U]LLONG_MAX on some systems
 CPPFLAGS += $(call cc-option,-std=gnu99,)
 
@@ -34,6 +66,7 @@ CFLAGS += $(call cc-option,-Wno-format-zero-length,)
 CFLAGS += $(call cc-option,-Wdeclaration-after-statement,)
 # If you want to add more -Wsomething above, make sure that it is
 # still possible to build bbox without warnings.
+endif #not watcom
 
 ifeq ($(CONFIG_WERROR),y)
 CFLAGS += $(call cc-option,-Werror,)
@@ -48,8 +81,10 @@ CFLAGS += $(call cc-option,-Werror,)
 ## Maybe try __attribute__((__may_alias__))?
 #CFLAGS += $(call cc-ifversion, -eq, 0404, -fno-strict-aliasing)
 endif
+ifeq ($(CONFIG_COMPILER_WATCOM)$(CONFIG_COMPILER_MSVC),)
 # gcc 3.x emits bogus "old style proto" warning on find.c:alloc_action()
 CFLAGS += $(call cc-ifversion, -ge, 0400, -Wold-style-definition)
+endif
 
 ifneq ($(lastword $(subst -, ,$(CC))),clang)
 # "clang-9: warning: optimization flag '-finline-limit=0' is not supported
@@ -181,6 +216,88 @@ EXEEXT = .exe
 LDLIBS += ws2_32 bcrypt secur32
 endif
 
+ifeq ($(CONFIG_COMPILER_WATCOM),y)
+# Override GCC/binutils assumptions made in the Makefile.
+# The WATCOM environment variable must be set to the root
+# of the Open Watcom installation.
+CC		= owcc
+CPP		= owcc -E
+AS		= wasm
+AR		= wlib
+LD		= wlink
+NM		= nm
+STRIP		= wstrip
+SKIP_STRIP	= y
+OBJCOPY		= true
+OBJDUMP		= dmpobj
+ARFLAGS		= -q
+
+# Discard the GCC-specific flags accumulated above.
+CFLAGS		:= -mtune=i686 -fptune=i686 -mthreads
+AFLAGS		:=
+LDLIBS		:=
+
+# Our headers must come before the Open Watcom ones.
+ifeq ($(CONFIG_PLATFORM_MINGW32),y)
+CFLAGS		+= -bnt -Iwin32 -Iwatcom/nt -Iwatcom/include -I$(WATCOM)/h/nt -I$(WATCOM)/h
+CFLAGS		+= -DHAVE_STRING_H=1 -DHAVE_CONFIG_H=0
+WLINK_SYSTEM	:= nt
+WLINK_LIBS	:= ws2_32 bcrypt secur32 advapi32 shell32 user32 kernel32
+# Functions missing from Open Watcom's import libraries
+# binmode.obj: open files and stdio in binary mode by default, as
+# busybox-w32 does with MinGW
+WLINK_DIRECTIVES := @$(srctree)/watcom/nt/imports.lnk file $(WATCOM)/lib386/nt/binmode.obj
+else ifeq ($(CONFIG_WATCOM_DOS),y)
+CFLAGS		+= -bdos4g -D__WATCOM_LFN__ -Iwatcom/dos -Iwatcom/include -I$(WATCOM)/h
+EXEEXT		:= .exe
+WLINK_SYSTEM	:= $(if $(CONFIG_WATCOM_DOS_DOS4GW),dos4g,dos32a)
+WLINK_LIBS	:=
+# a stack big enough for busybox's recursive code;  binmode.obj:  open
+# files in binary mode by default
+WLINK_DIRECTIVES := option stack=256k file $(WATCOM)/lib386/dos/binmode.obj
+# DOS/32A:  bind the extender itself in as the stub
+WLINK_DIRECTIVES += $(if $(CONFIG_WATCOM_DOS_DOS32A),option stub=$(WATCOM)/binw/dos32a.exe)
+else
+CFLAGS		+= -blinux -Iwatcom/linux -Iwatcom/include -I$(WATCOM)/lh
+WLINK_SYSTEM	:= linux
+WLINK_LIBS	:=
+WLINK_DIRECTIVES :=
+endif
+endif
+
+ifeq ($(CONFIG_COMPILER_MSVC),y)
+# Override GCC/binutils assumptions made in the Makefile:  msvc/msvc runs
+# Microsoft's tools with GCC style command lines.
+MSVC		= $(srctree)/msvc/msvc
+CC		= $(MSVC) cc
+CPP		= $(MSVC) cc -E
+AR		= $(MSVC) ar
+LD		= $(MSVC) link
+WINDRES		= $(MSVC) rc
+NM		= true
+STRIP		= true
+SKIP_STRIP	= y
+OBJCOPY		= true
+OBJDUMP		= true
+
+# Discard the GCC-specific flags accumulated above.
+# -std:c17               C17, the newest C MSVC fully supports
+# -Zc:preprocessor       standard conforming preprocessor (__VA_ARGS__)
+# -MT                    static C runtime:  no DLLs needed
+# -O1 -Gy                optimise for size, allow unused functions to be
+#                        dropped by the linker
+# -GS-                   no stack protection, like the GCC builds
+# -utf-8                 sources are UTF-8
+CFLAGS		:= -std:c17 -Zc:preprocessor -MT -O1 -Gy -GS- -utf-8 -W3 \
+		   -D_CRT_SECURE_NO_WARNINGS -D_CRT_NONSTDC_NO_DEPRECATE \
+		   -D_WINSOCK_DEPRECATED_NO_WARNINGS \
+		   -Imsvc/include -Iwin32 -DHAVE_STRING_H=1 -DHAVE_CONFIG_H=0
+AFLAGS		:=
+LDFLAGS		:= -SUBSYSTEM:CONSOLE -ENTRY:mainCRTStartup -OPT:REF -OPT:ICF
+LDLIBS		:= ws2_32 bcrypt secur32 advapi32 shell32 user32 kernel32
+endif
+
+ifeq ($(CONFIG_COMPILER_WATCOM)$(CONFIG_COMPILER_MSVC),)
 ifneq ($(CONFIG_PLATFORM_MINGW32),y)
 # libm may be needed for dc, awk, ntpd
 LDLIBS += m
@@ -198,6 +315,7 @@ ifeq ($(RT_AVAILABLE),y)
 LDLIBS += rt
 endif
 endif
+endif #watcom does not have any of these
 
 # libpam may use libpthread, libdl and/or libaudit.
 # On some platforms that requires an explicit -lpthread, -ldl, -laudit.

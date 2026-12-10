@@ -211,11 +211,18 @@ enum {
 IF_DESKTOP(long long) int FAST_FUNC
 unpack_lzma_stream(transformer_state_t *xstate)
 {
+#if BB_NO_GNU_C
+/* PACKED is ignored */
+# pragma pack(push, 1)
+#endif
 	typedef struct {
 		uint8_t  properties;
 		uint32_t dict_size;
 		uint64_t dst_size;
 	} PACKED lzma_header_t;
+#if BB_NO_GNU_C
+# pragma pack(pop)
+#endif
 
 	IF_DESKTOP(long long total_written = 0;)
 	lzma_header_t header;

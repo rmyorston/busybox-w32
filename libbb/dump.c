@@ -645,10 +645,9 @@ static NOINLINE void display(priv_dumper_t* dumper)
 						}
 						switch (pr->flags) {
 						case F_ADDRESS:
+							/* (no #if:  printf may be a macro) */
 							printf(pr->fmt, (unsigned long long) dumper->pub.address
-#if ENABLE_XXD
-								+ dumper->pub.xxd_displayoff
-#endif
+								IF_XXD(+ dumper->pub.xxd_displayoff)
 							);
 							break;
 						case F_BPAD:
@@ -764,10 +763,9 @@ static NOINLINE void display(priv_dumper_t* dumper)
 		for (pr = dumper->endfu->nextpr; pr; pr = pr->nextpr) {
 			switch (pr->flags) {
 			case F_ADDRESS:
+				/* (no #if:  printf may be a macro) */
 				printf(pr->fmt, (unsigned long long) dumper->eaddress
-#if ENABLE_XXD
-					+ dumper->pub.xxd_displayoff
-#endif
+					IF_XXD(+ dumper->pub.xxd_displayoff)
 				);
 				break;
 			case F_TEXT:

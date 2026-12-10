@@ -884,6 +884,13 @@ pstrcmp(const void *a, const void *b)
 	return strcmp((char*)a, *(char**)b);
 }
 
+/* Same, but skip the first character of the table entry */
+static int
+pstrcmp1(const void *a, const void *b)
+{
+	return strcmp((char*)a, *(char**)b + 1);
+}
+
 #if !ENABLE_PLATFORM_MINGW32
 /* Our signal logic never blocks individual signals
  * using signal mask - only by setting SIG_IGN handler.
@@ -2702,8 +2709,8 @@ static void FAST_FUNC
 getoptsreset(const char *value)
 {
 	shellparam.optind = 1;
-	if (is_number(value))
-		shellparam.optind = number(value) ?: 1;
+	if (is_number(value) && number(value) != 0)
+		shellparam.optind = number(value);
 	shellparam.optoff = -1;
 }
 #endif
@@ -3175,7 +3182,10 @@ legal_pathopt(const char *opt, const char *term, int magic)
 		break;
 
 	case 1:
-		opt = prefix(opt, "builtin") ?: prefix(opt, "func");
+		{
+			char *p = prefix(opt, "builtin");
+			opt = p ? p : prefix(opt, "func");
+		}
 		break;
 
 	default:
@@ -7832,7 +7842,7 @@ cvtnum(arith_t num, int flags)
 	/* 32-bit and wider ints require buffer size of bytes*3 (or less) */
 	/* If narrower: worst case, 1-byte ints: need 5 bytes: "-127<NUL>" */
 	int len = (sizeof(arith_t) >= 4) ? sizeof(arith_t) * 3 : sizeof(arith_t) * 3 + 2;
-	char buf[len];
+	char buf[sizeof(arith_t) * 3 + 2];
 
 	len = fmtstr(buf, len, ARITH_FMT, num);
 	return memtodest(buf, len, flags);
@@ -8567,7 +8577,7 @@ subevalvar(char *start, char *str, int strloc,
 		char *colon;
 		char *vstr;
 
-		loc = vstr = stackblock() + strloc;
+		loc = vstr = (char *)stackblock() + strloc;
 
 		/* Read POS in ${var:POS:LEN} */
 		colon = strchr(loc, ':');
@@ -9628,15 +9638,20 @@ expandhere(union node *arg)
  * would make the command name "hash" a misnomer.
  */
 struct builtincmd {
+	/* First character holds the flags, see BUILTIN_xxx below.
+	 * (Pointing past it with "x" "name" + 1 would be neater, but
+	 * not all compilers accept that in an initialiser.)
+	 */
 	const char *name;
 	int (*builtin)(int, char **) FAST_FUNC;
 	/* unsigned flags; */
 };
-#define IS_BUILTIN_SPECIAL(b) ((b)->name[-1] & 1)
+#define BUILTIN_NAME(b)       ((b)->name + 1)
+#define IS_BUILTIN_SPECIAL(b) ((b)->name[0] & 1)
 /* "regular" builtins always take precedence over commands,
  * regardless of PATH=....%builtin... position */
-#define IS_BUILTIN_REGULAR(b) ((b)->name[-1] & 2)
-#define IS_BUILTIN_ASSIGN(b)  ((b)->name[-1] & 4)
+#define IS_BUILTIN_REGULAR(b) ((b)->name[0] & 2)
+#define IS_BUILTIN_ASSIGN(b)  ((b)->name[0] & 4)
 
 union param {
 	int index;
@@ -10808,7 +10823,7 @@ copynode(union node *n)
 		new->nfor.args = copynode(n->nfor.args);
 		new->nfor.linno = n->nfor.linno;
 		SAVE_PTR3(new->nfor.var,
-				xasprintf("nfor.var '%s'", n->nfor.var ?: "NULL"), FREE,
+				xasprintf("nfor.var '%s'", n->nfor.var ? n->nfor.var : "NULL"), FREE,
 			new->nfor.body, "nfor.body", NO_FREE,
 			new->nfor.args, "nfor.args", NO_FREE);
 		break;
@@ -10833,7 +10848,7 @@ copynode(union node *n)
 		new->ndefun.linno = n->ndefun.linno;
 		SAVE_PTR2(new->ndefun.body, "ndefun.body", NO_FREE,
 			new->ndefun.text,
-				xasprintf("ndefun.text '%s'", n->ndefun.text ?: "NULL"), FREE);
+				xasprintf("ndefun.text '%s'", n->ndefun.text ? n->ndefun.text : "NULL"), FREE);
 		break;
 	case NARG:
 		new->narg.backquote = copynodelist(n->narg.backquote);
@@ -10841,7 +10856,7 @@ copynode(union node *n)
 		new->narg.next = copynode(n->narg.next);
 		SAVE_PTR3(new->narg.backquote, "narg.backquote", NO_FREE,
 			new->narg.text,
-				xasprintf("narg.text '%s'", n->narg.text ?: "NULL"), FREE,
+				xasprintf("narg.text '%s'", n->narg.text ? n->narg.text : "NULL"), FREE,
 			new->narg.next, "narg.next", NO_FREE);
 		break;
 	case NTO:
@@ -12212,22 +12227,22 @@ static int FAST_FUNC sleepcmd(int argc, char **argv)  { return sleep_main(argc, 
 
 /* Keep these in proper order since it is searched via bsearch() */
 static const struct builtincmd builtintab[] = {
-	{ BUILTIN_SPEC_REG      "."       +1, dotcmd     },
-	{ BUILTIN_SPEC_REG      ":"       +1, truecmd    },
+	{ BUILTIN_SPEC_REG      ".",          dotcmd     },
+	{ BUILTIN_SPEC_REG      ":",          truecmd    },
 #if ENABLE_ASH_TEST
-	{ BUILTIN_REGULAR       "["       +1, testcmd    },
+	{ BUILTIN_REGULAR       "[",          testcmd    },
 #endif
 #if BASH_TEST2
-	{ BUILTIN_REGULAR       "[["      +1, testcmd    },
+	{ BUILTIN_REGULAR       "[[",         testcmd    },
 #endif
 #if ENABLE_ASH_ALIAS
-	{ BUILTIN_REG_ASSG      "alias"   +1, aliascmd   },
+	{ BUILTIN_REG_ASSG      "alias",      aliascmd   },
 #endif
 #if JOBS
-	{ BUILTIN_REGULAR       "bg"      +1, fg_bgcmd   },
+	{ BUILTIN_REGULAR       "bg",         fg_bgcmd   },
 #endif
-	{ BUILTIN_SPEC_REG      "break"   +1, breakcmd   },
-	{ BUILTIN_REGULAR       "cd"      +1, cdcmd      },
+	{ BUILTIN_SPEC_REG      "break",      breakcmd   },
+	{ BUILTIN_REGULAR       "cd",         cdcmd      },
 #define COMMANDCMD (builtintab + \
 				/* . : */	2 + \
 				/* [ */		1 * ENABLE_ASH_TEST + \
@@ -12236,77 +12251,77 @@ static const struct builtincmd builtintab[] = {
 				/* bg */	1 * JOBS + \
 				/* break cd */	2)
 #if ENABLE_ASH_CMDCMD
-	{ BUILTIN_REGULAR       "command" +1, commandcmd },
+	{ BUILTIN_REGULAR       "command",    commandcmd },
 #endif
-	{ BUILTIN_SPEC_REG      "continue"+1, breakcmd   },
+	{ BUILTIN_SPEC_REG      "continue",   breakcmd   },
 #if ENABLE_ASH_ECHO
-	{ BUILTIN_REGULAR       "echo"    +1, echocmd    },
+	{ BUILTIN_REGULAR       "echo",       echocmd    },
 #endif
 #define EVALCMD (COMMANDCMD + \
 				/* command */	1 * ENABLE_ASH_CMDCMD + \
 				/* continue */	1 + \
 				/* echo */	1 * ENABLE_ASH_ECHO + \
 				0)
-	{ BUILTIN_SPEC_REG      "eval"    +1, NULL       }, /*evalcmd() has a differing prototype*/
+	{ BUILTIN_SPEC_REG      "eval",       NULL       }, /*evalcmd() has a differing prototype*/
 #define EXECCMD (EVALCMD + \
 				/* eval */	1)
-	{ BUILTIN_SPEC_REG      "exec"    +1, execcmd    },
-	{ BUILTIN_SPEC_REG      "exit"    +1, exitcmd    },
-	{ BUILTIN_SPEC_REG_ASSG "export"  +1, exportcmd  },
-	{ BUILTIN_REGULAR       "false"   +1, falsecmd   },
+	{ BUILTIN_SPEC_REG      "exec",       execcmd    },
+	{ BUILTIN_SPEC_REG      "exit",       exitcmd    },
+	{ BUILTIN_SPEC_REG_ASSG "export",     exportcmd  },
+	{ BUILTIN_REGULAR       "false",      falsecmd   },
 #if JOBS
-	{ BUILTIN_REGULAR       "fg"      +1, fg_bgcmd   },
+	{ BUILTIN_REGULAR       "fg",         fg_bgcmd   },
 #endif
 #if ENABLE_ASH_GETOPTS
-	{ BUILTIN_REGULAR       "getopts" +1, getoptscmd },
+	{ BUILTIN_REGULAR       "getopts",    getoptscmd },
 #endif
-	{ BUILTIN_REGULAR       "hash"    +1, hashcmd    },
+	{ BUILTIN_REGULAR       "hash",       hashcmd    },
 #if ENABLE_ASH_HELP
-	{ BUILTIN_NOSPEC        "help"    +1, helpcmd    },
+	{ BUILTIN_NOSPEC        "help",       helpcmd    },
 #endif
 #if MAX_HISTORY
-	{ BUILTIN_NOSPEC        "history" +1, historycmd },
+	{ BUILTIN_NOSPEC        "history",    historycmd },
 #endif
 #if JOBS || JOBS_WIN32
-	{ BUILTIN_REGULAR       "jobs"    +1, jobscmd    },
-	{ BUILTIN_REGULAR       "kill"    +1, killcmd    },
+	{ BUILTIN_REGULAR       "jobs",       jobscmd    },
+	{ BUILTIN_REGULAR       "kill",       killcmd    },
 #endif
 #if ENABLE_FEATURE_SH_MATH
-	{ BUILTIN_NOSPEC        "let"     +1, letcmd     },
+	{ BUILTIN_NOSPEC        "let",        letcmd     },
 #endif
-	{ BUILTIN_SPEC_REG_ASSG "local"   +1, localcmd   },
+	{ BUILTIN_SPEC_REG_ASSG "local",      localcmd   },
 #if ENABLE_ASH_PRINTF
-	{ BUILTIN_REGULAR       "printf"  +1, printfcmd  },
+	{ BUILTIN_REGULAR       "printf",     printfcmd  },
 #endif
-	{ BUILTIN_REGULAR       "pwd"     +1, pwdcmd     },
-	{ BUILTIN_REGULAR       "read"    +1, readcmd    },
-	{ BUILTIN_SPEC_REG_ASSG "readonly"+1, exportcmd  },
-	{ BUILTIN_SPEC_REG      "return"  +1, returncmd  },
-	{ BUILTIN_SPEC_REG      "set"     +1, setcmd     },
-	{ BUILTIN_SPEC_REG      "shift"   +1, shiftcmd   },
+	{ BUILTIN_REGULAR       "pwd",        pwdcmd     },
+	{ BUILTIN_REGULAR       "read",       readcmd    },
+	{ BUILTIN_SPEC_REG_ASSG "readonly",   exportcmd  },
+	{ BUILTIN_SPEC_REG      "return",     returncmd  },
+	{ BUILTIN_SPEC_REG      "set",        setcmd     },
+	{ BUILTIN_SPEC_REG      "shift",      shiftcmd   },
 #if ENABLE_ASH_SLEEP
-	{ BUILTIN_REGULAR       "sleep"   +1, sleepcmd   },
+	{ BUILTIN_REGULAR       "sleep",      sleepcmd   },
 #endif
 #if BASH_SOURCE
-	{ BUILTIN_SPEC_REG      "source"  +1, dotcmd     },
+	{ BUILTIN_SPEC_REG      "source",     dotcmd     },
 #endif
 #if ENABLE_ASH_TEST
-	{ BUILTIN_REGULAR       "test"    +1, testcmd    },
+	{ BUILTIN_REGULAR       "test",       testcmd    },
 #endif
-	{ BUILTIN_SPEC_REG      "times"   +1, timescmd   },
+	{ BUILTIN_SPEC_REG      "times",      timescmd   },
 #if ENABLE_PLATFORM_MINGW32
-	{ BUILTIN_REGULAR       "title"   +1, titlecmd   },
+	{ BUILTIN_REGULAR       "title",      titlecmd   },
 #endif
-	{ BUILTIN_SPEC_REG      "trap"    +1, trapcmd    },
-	{ BUILTIN_REGULAR       "true"    +1, truecmd    },
-	{ BUILTIN_REGULAR       "type"    +1, typecmd    },
-	{ BUILTIN_REGULAR       "ulimit"  +1, ulimitcmd  },
-	{ BUILTIN_REGULAR       "umask"   +1, umaskcmd   },
+	{ BUILTIN_SPEC_REG      "trap",       trapcmd    },
+	{ BUILTIN_REGULAR       "true",       truecmd    },
+	{ BUILTIN_REGULAR       "type",       typecmd    },
+	{ BUILTIN_REGULAR       "ulimit",     ulimitcmd  },
+	{ BUILTIN_REGULAR       "umask",      umaskcmd   },
 #if ENABLE_ASH_ALIAS
-	{ BUILTIN_REGULAR       "unalias" +1, unaliascmd },
+	{ BUILTIN_REGULAR       "unalias",    unaliascmd },
 #endif
-	{ BUILTIN_SPEC_REG      "unset"   +1, unsetcmd   },
-	{ BUILTIN_REGULAR       "wait"    +1, waitcmd    },
+	{ BUILTIN_SPEC_REG      "unset",      unsetcmd   },
+	{ BUILTIN_REGULAR       "wait",       waitcmd    },
 };
 
 /*
@@ -12319,7 +12334,7 @@ find_builtin(const char *name)
 
 	bp = bsearch(
 		name, builtintab, ARRAY_SIZE(builtintab), sizeof(builtintab[0]),
-		pstrcmp
+		pstrcmp1
 	);
 	return bp;
 }
@@ -12331,7 +12346,7 @@ ash_command_name(int i)
 	int n;
 
 	if (/*i >= 0 &&*/ i < ARRAY_SIZE(builtintab))
-		return builtintab[i].name;
+		return BUILTIN_NAME(&builtintab[i]);
 	i -= ARRAY_SIZE(builtintab);
 
 	for (n = 0; n < CMDTABLESIZE; n++) {
@@ -12380,7 +12395,7 @@ static int
 evalcommand(union node *cmd, int flags)
 {
 	static const struct builtincmd null_bltin = {
-		BUILTIN_REGULAR ""+1, bltincmd
+		BUILTIN_REGULAR "", bltincmd
 	};
 	struct localvar_list *localvar_stop;
 	struct parsefile *file_stop;
@@ -14641,7 +14656,7 @@ readtoken1(int c, int syntax, struct heredoc *eofmark)
 	smallint pssyntax;   /* we are expanding a prompt string */
 	IF_BASH_DOLLAR_SQUOTE(smallint bash_dollar_squote = 0;)
 	/* syntax stack */
-	struct synstack synbase = { };
+	struct synstack synbase = { 0 };
 	struct synstack *synstack = &synbase;
 
 #if ENABLE_ASH_EXPAND_PRMT
@@ -15174,7 +15189,7 @@ parsesub: {
 		 && subtype != VSNORMAL
 		) {
 			synstack_push(&synstack,
-				synstack->prev ?: alloca(sizeof(*synstack)),
+				synstack->prev ? synstack->prev : alloca(sizeof(*synstack)),
 				newsyn);
 
 			synstack->varpushed = 1;
@@ -15329,7 +15344,7 @@ parsebackq: {
 parsearith: {
 
 	synstack_push(&synstack,
-			synstack->prev ?: alloca(sizeof(*synstack)),
+			synstack->prev ? synstack->prev : alloca(sizeof(*synstack)),
 			ARISYNTAX);
 	synstack->dblquote = 1;
 	USTPUTC(CTLARI, out);
@@ -16083,7 +16098,7 @@ helpcmd(int argc UNUSED_PARAM, char **argv UNUSED_PARAM)
 		"------------------\n");
 	for (col = 0, i = 0; i < ARRAY_SIZE(builtintab); i++) {
 		col += out1fmt("%c%s", ((col == 0) ? '\t' : ' '),
-					builtintab[i].name);
+					BUILTIN_NAME(&builtintab[i]));
 		if (col > 60) {
 			out1fmt("\n");
 			col = 0;
@@ -17355,7 +17370,7 @@ SLIST_COPY_BEGIN(var_copy,struct var)
 (*vpp)->var_text = nodeckstrdup(vp->var_text);
 (*vpp)->flags = vp->flags;
 (*vpp)->var_func = NULL;
-SAVE_PTR((*vpp)->var_text, xasprintf("(*vpp)->var_text '%s'", vp->var_text ?: "NULL"), FREE);
+SAVE_PTR((*vpp)->var_text, xasprintf("(*vpp)->var_text '%s'", vp->var_text ? vp->var_text : "NULL"), FREE);
 SLIST_COPY_END()
 
 /*
@@ -17449,8 +17464,8 @@ SLIST_COPY_BEGIN(alias_copy,struct alias)
 (*vpp)->name = nodeckstrdup(vp->name);
 (*vpp)->val = nodeckstrdup(vp->val);
 (*vpp)->flag = vp->flag;
-SAVE_PTR((*vpp)->name, xasprintf("(*vpp)->name '%s'", vp->name ?: "NULL"), FREE);
-SAVE_PTR((*vpp)->val, xasprintf("(*vpp)->val '%s'", vp->val ?: "NULL"), FREE);
+SAVE_PTR((*vpp)->name, xasprintf("(*vpp)->name '%s'", vp->name ? vp->name : "NULL"), FREE);
+SAVE_PTR((*vpp)->val, xasprintf("(*vpp)->val '%s'", vp->val ? vp->val : "NULL"), FREE);
 SLIST_COPY_END()
 
 static struct datasize
@@ -17702,7 +17717,7 @@ globals_var_copy(void)
 	memcpy(new, gvp, sizeof(struct globals_var));
 
 	new->funcname = nodeckstrdup(gvp->funcname);
-	SAVE_PTR(new->funcname, xasprintf("funcname '%s'", gvp->funcname ?: "NULL"), FREE);
+	SAVE_PTR(new->funcname, xasprintf("funcname '%s'", gvp->funcname ? gvp->funcname : "NULL"), FREE);
 
 	/* shparam */
 	new->shellparam.malloced = 0;
@@ -17759,14 +17774,14 @@ globals_misc_copy(void)
 	new->physdir = p->physdir != p->nullstr ? nodeckstrdup(p->physdir) : new->nullstr;
 	new->arg0 = nodeckstrdup(p->arg0);
 	new->commandname = nodeckstrdup(p->commandname);
-	SAVE_PTR(new->minusc, xasprintf("minusc '%s'", p->minusc ?: "NULL"), FREE);
+	SAVE_PTR(new->minusc, xasprintf("minusc '%s'", p->minusc ? p->minusc : "NULL"), FREE);
 	SAVE_PTR(new->curdir,
-			xasprintf("curdir '%s'", new->curdir ?: "NULL"), FREE);
+			xasprintf("curdir '%s'", new->curdir ? new->curdir : "NULL"), FREE);
 	SAVE_PTR(new->physdir,
-			xasprintf("physdir '%s'", new->physdir ?: "NULL"), FREE);
-	SAVE_PTR(new->arg0, xasprintf("arg0 '%s'", p->arg0 ?: "NULL"), FREE);
+			xasprintf("physdir '%s'", new->physdir ? new->physdir : "NULL"), FREE);
+	SAVE_PTR(new->arg0, xasprintf("arg0 '%s'", p->arg0 ? p->arg0 : "NULL"), FREE);
 	SAVE_PTR(new->commandname,
-			xasprintf("commandname '%s'", p->commandname ?: "NULL"), FREE);
+			xasprintf("commandname '%s'", p->commandname ? p->commandname : "NULL"), FREE);
 	for (int i = 0; i < ARRAY_SIZE(p->trap); i++) {
 		new->trap[i] = nodeckstrdup(p->trap[i]);
 		SAVE_PTR(new->trap[i], xasprintf("trap[%d]", i), FREE);
@@ -17815,7 +17830,7 @@ forkshell_copy(struct forkshell *fs, struct forkshell *new)
 	memcpy(new, fs, sizeof(struct forkshell)); /* non-pointer stuff */
 
 	new->path = nodeckstrdup(fs->path);
-	SAVE_PTR(new->path, xasprintf("path '%s'", fs->path ?: "NULL"), FREE);
+	SAVE_PTR(new->path, xasprintf("path '%s'", fs->path ? fs->path : "NULL"), FREE);
 	if (fs->fpid == FS_OPENHERE)
 		return;
 

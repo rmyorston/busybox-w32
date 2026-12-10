@@ -1,0 +1,119 @@
+Building busybox-w32 with Microsoft Visual C++
+==============================================
+
+This is an experimental build of busybox-w32 with Microsoft's C
+compiler, cl.exe, from Visual Studio 2022 or the Visual Studio Build
+Tools.  64-bit (x64), 32-bit (x86) and ARM64 Windows executables can be
+built:  which one you get depends on which compiler is on the PATH,
+exactly as for any other MSVC project.
+
+Building with MSVC is a configuration option of the MinGW platform:
+choose CONFIG_PLATFORM_MINGW32 as usual and "Microsoft Visual C++" under
+"Compiler" in the top menu of menuconfig.  msvc_defconfig is
+mingw64_defconfig with that option set.
+
+Tested with MSVC 14.44 (Visual Studio 2022 17.14) and Windows SDK
+10.0.26100, run under Wine on Linux, for x64 and x86.  The ARM64 build
+was only compiled and linked (with the HostX64.TargetARM64 compiler),
+not run.  None of it has yet been tried on a real Windows system.
+
+There are two ways to build:  with nmake alone, for the configuration
+in msvc_defconfig, or with the usual kbuild machinery (GNU make), for
+any configuration.
+
+
+Building with nmake only
+------------------------
+
+This needs nothing but Visual Studio:  no GNU make, no shell, no other
+tools.  Open a developer command prompt ("x64 Native Tools Command
+Prompt for VS 2022" for a 64-bit busybox, "x86 Native Tools ..." for a
+32-bit one, "ARM64 Native Tools ..." or "x64_arm64 Cross Tools ..." for
+ARM64), go to the top of the source tree and run
+
+    nmake -f msvc\nmake\busybox.mak
+
+The result is nbuild\busybox.exe, plus a map file next to it.
+'nmake -f msvc\nmake\busybox.mak clean' removes the nbuild directory.
+Header files aren't tracked as dependencies:  after changing a header,
+clean first.  When switching between x64, x86 and ARM64, clean too.
+
+msvc\nmake\busybox.mak and the headers in msvc\nmake\include\ (the ones
+kbuild generates:  autoconf.h, the applet tables, the usage texts, ...)
+are made by msvc/mknmake.sh from a completed kbuild build, see below.
+Run it again after changing the configuration or updating the sources:
+
+    mkdir /tmp/bm && cd /tmp/bm
+    make -f /path/to/busybox-w32/Makefile KBUILD_SRC=/path/to/busybox-w32 \
+        msvc_defconfig
+    make
+    /path/to/busybox-w32/msvc/mknmake.sh /tmp/bm
+
+The nmake build then compiles the same files, with the same options, as
+that kbuild build did.  The script needs a POSIX shell, sed and awk.
+
+
+Building with GNU make (kbuild)
+-------------------------------
+
+Kbuild runs the compiler, librarian, linker and resource compiler
+through the script msvc/msvc, which translates the GCC-style command
+lines kbuild uses into options for cl.exe, lib.exe, link.exe and rc.exe,
+and turns cl's /showIncludes output into dependency files.  The comment
+at the top of msvc/msvc lists the environment variables that control it.
+
+Natively on Windows, this needs GNU make for Windows and a busybox-w32
+binary (any build) to provide sh and the usual utilities;  the helper
+programs (kconfig and so on) are built with the host compiler, which
+must be gcc for now (e.g. from MinGW-w64, on the PATH).  From a
+developer command prompt:
+
+    busybox sh -l
+    cd /path/to/busybox-w32
+    make.exe msvc_defconfig
+    make.exe
+
+As with the Open Watcom build (see watcom/README):  run make from inside
+busybox sh, so that the shell has already converted the Windows
+environment, and type make.exe, as busybox has a make applet of its own.
+
+On Linux, the Microsoft tools can be run with Wine.  The compiler,
+linker and librarian are in the Visual Studio package
+Microsoft.VC.<version>.Tools.HostX64.TargetX64.base (and TargetX86 for
+32-bit, TargetARM64 for ARM64), the C runtime and Windows SDK can be
+fetched with xwin (https://github.com/Jake-Shadle/xwin), using its
+--arch option for ARM64.  Note that you must accept Microsoft's
+licence for them.  Then, with INCLUDE and LIB set to Windows-style
+paths of the xwin directories and the tools on Wine's PATH (WINEPATH):
+
+    make -f /path/to/busybox-w32/Makefile KBUILD_SRC=/path/to/busybox-w32 \
+        msvc_defconfig
+    make MSVC_WINE=wine64 MSVC_RC=llvm-rc
+
+MSVC_RC=llvm-rc uses LLVM's resource compiler instead of rc.exe, which
+isn't part of those packages.  clang-cl, llvm-lib and lld-link can
+likewise replace the Microsoft tools (MSVC_CL, MSVC_LIB, MSVC_LINK).
+
+
+How it works
+------------
+
+  * msvc/include/msvc_prelude.h is included before anything else.  It
+    removes GNU C syntax (__attribute__, __extension__), and defines
+    the POSIX types the Microsoft headers lack (ssize_t, pid_t, mode_t,
+    a 64-bit off_t, ...).
+  * include/msvc_win32.h, included from libbb.h, adds the rest of what
+    the busybox-w32 compatibility layer in win32/ expects from MinGW's
+    headers.  msvc/include/ has small replacements for POSIX headers
+    that MSVC doesn't have (unistd.h, libgen.h, strings.h, sys/time.h,
+    ...).
+  * msvc/msvc_compat.c has a few functions MinGW provides and MSVC
+    doesn't (ftruncate, ffs, POSIX dirname and basename);  getopt comes
+    from the Open Watcom port (watcom/getopt.c).
+  * Code that uses GNU C extensions (statement expressions, typeof,
+    variable length arrays, inline assembly, packed structures) has
+    alternatives selected by BB_NO_GNU_C in include/platform.h, which
+    is set for both MSVC and Open Watcom.
+  * The program is linked with the static C runtime (-MT), so it has no
+    DLL dependencies beyond those of Windows itself, like the MinGW
+    builds.

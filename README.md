@@ -23,6 +23,11 @@ On either Linux or Windows the commands `make mingw64_defconfig` or `make mingw3
 
 Then just `make`.
 
+There are also experimental builds with other compilers:
+
+- **Open Watcom v2**, on Linux or Windows: 32-bit Windows (`make watcom386_win32_defconfig`), or 32-bit DOS with a built-in DOS extender (`make watcom386_dos_defconfig`;  the hush shell plus file, text and archive applets).  On Windows the Win32 build can also be done with Open Watcom's own `wmake` alone, with no GNU make or shell.  See [watcom/README](watcom/README) for details.
+- **Microsoft Visual C++**: 64-bit, 32-bit and ARM64 Windows (`make msvc_defconfig`, run from a Visual Studio developer prompt), or with Visual Studio's `nmake` alone (`nmake -f msvc\nmake\busybox.mak`).  See [msvc/README](msvc/README) for details.
+
 See the [Building busybox-w32](https://frippery.org/busybox/build.html) web page for additional information.
 
 ### Hints

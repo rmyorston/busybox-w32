@@ -580,7 +580,50 @@ static int FAST_FUNC writeFileToTarball(struct recursive_state *state,
 	return TRUE;
 }
 
-# if SEAMLESS_COMPRESSION && !ENABLE_PLATFORM_MINGW32
+# if SEAMLESS_COMPRESSION && ENABLE_WATCOM_DOS
+/* DOS has no pipes:  the archive is written to a temporary file, which
+ * dos_compress() compresses into the real output when it's complete */
+static int dos_tar_fd = -1;
+
+static void vfork_compressor(int tar_fd, const char *gzip)
+{
+	int tmp = bb_dos_tmpfd();
+
+	(void)gzip;
+	if (tmp < 0)
+		bb_simple_perror_msg_and_die("can't create temporary file");
+	dos_tar_fd = dup(tar_fd);
+	if (dos_tar_fd < 0)
+		bb_simple_perror_msg_and_die("dup");
+	xdup2(tmp, tar_fd);
+	close(tmp);
+}
+
+static int dos_compress(int tmp_fd, const char *gzip)
+{
+	const char *argv[4];
+	int status;
+
+	xlseek(tmp_fd, 0, SEEK_SET);
+	/* as on Linux, xz must be an external program:  busybox's can
+	 * only decompress */
+	if (strcmp(gzip, "xz") != 0 && find_applet_by_name(gzip) >= 0) {
+		argv[0] = bb_dos_exe;
+		argv[1] = gzip;
+		argv[2] = "-f";
+		argv[3] = NULL;
+	} else {
+		argv[0] = gzip;
+		argv[1] = "-f";
+		argv[2] = NULL;
+	}
+	status = bb_dos_spawn_redir(tmp_fd, dos_tar_fd, argv[0], argv);
+	close(dos_tar_fd);
+	if (status == -1)
+		bb_perror_msg_and_die("can't execute '%s'", gzip);
+	return status;
+}
+# elif SEAMLESS_COMPRESSION && !ENABLE_PLATFORM_MINGW32
 /* Don't inline: vfork scares gcc and pessimizes code */
 static void NOINLINE vfork_compressor(int tar_fd, const char *gzip)
 {
@@ -710,6 +753,14 @@ static NOINLINE int writeTarFile(
 	 * but that isn't necessary for GNU tar interoperability, and
 	 * so is considered a waste of space */
 
+# if SEAMLESS_COMPRESSION && ENABLE_WATCOM_DOS
+	if (gzip) {
+		int status = dos_compress(tbInfo->tarFd, gzip);
+		if (!WIFEXITED(status) || WEXITSTATUS(status))
+			errorFlag = TRUE;
+		gzip = NULL;	/* nothing to wait for below */
+	}
+# endif
 	/* Close so the child process (if any) will exit */
 	close(tbInfo->tarFd);
 

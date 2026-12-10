@@ -478,7 +478,7 @@ static int exit_code_to_wait_status_cmd(DWORD exit_code, const char *cmd)
 
 		if (!cmd)
 			cmd = sep = "";
-		bb_error_msg("%s%s%sError 0x%lx", cmd, sep, msg ?: "", exit_code);
+		bb_error_msg("%s%s%sError 0x%lx", cmd, sep, msg ? msg : "", exit_code);
 		LocalFree(msg);
 	}
 

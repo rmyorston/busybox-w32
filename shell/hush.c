@@ -428,7 +428,9 @@
  */
 #define ENABLE_HUSH_DOLLAR_OPS 1
 
-#if BUILD_AS_NOMMU
+/* DOS can't fork:  it uses the NOMMU code, with an emulated vfork()
+ * (see include/watcom_dos.h) */
+#if BUILD_AS_NOMMU || ENABLE_WATCOM_DOS
 # undef BB_MMU
 # undef USE_FOR_NOMMU
 # undef USE_FOR_MMU
@@ -2499,6 +2501,11 @@ static int set_local_var(char *str, unsigned flags)
 		bb_simple_error_msg_and_die("BUG in setvar");
 
 	name_len = eq_sign - str + 1; /* including '=' */
+#if ENABLE_WATCOM_DOS
+	/* PATH=/x:$PATH:  DOS separates PATH with ';' */
+	if (name_len == 5 && strncmp(str, "PATH", 4) == 0)
+		bb_dos_fix_pathvar(eq_sign + 1);
+#endif
 	cur_pp = &G.top_var;
 	while ((cur = *cur_pp) != NULL) {
 		if (strncmp(cur->varstr, str, name_len) != 0) {

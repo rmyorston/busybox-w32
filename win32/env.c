@@ -3,6 +3,17 @@
 #undef getenv
 #undef putenv
 
+#if defined(__WATCOMC__)
+/* Open Watcom's _putenv() keeps the string it's given, as POSIX putenv()
+ * does, where MSVCRT's makes a copy:  the code below frees its strings
+ * after passing them, so give Open Watcom a copy. */
+static int watcom_putenv(const char *env)
+{
+	return _putenv(xstrdup(env));
+}
+# define _putenv watcom_putenv
+#endif
+
 char * FAST_FUNC mingw_getenv(const char *name)
 {
 	char *result = getenv(name);

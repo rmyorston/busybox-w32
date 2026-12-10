@@ -1293,7 +1293,7 @@ static void send_headers(unsigned responseNum)
 		}
 		full_write(STDOUT_FILENO, iobuf, len);
 		dbg("writing error page: '%s'\n", error_page);
-		return send_file_and_exit(error_page, SEND_BODY);
+		send_file_and_exit(error_page, SEND_BODY);
 	}
 #endif
 
@@ -3186,7 +3186,7 @@ static void mini_httpd_nommu(int server_socket, int argc, char **argv)
 static void mini_httpd_win32(int sock, int argc, char **argv) NORETURN;
 static void mini_httpd_win32(int sock, int argc, char **argv)
 {
-	char *argv_copy[argc + 5];
+	BB_VLA(char *, argv_copy, argc + 5);
 
 	argv_copy[0] = (char *)bb_busybox_exec_path;
 	argv_copy[1] = (char *)"--busybox";

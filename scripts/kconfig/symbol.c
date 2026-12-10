@@ -6,9 +6,15 @@
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
-#ifndef __MINGW32__
-#include <regex.h>
+#ifndef _WIN32
 #include <sys/utsname.h>
+#endif
+/* Open Watcom's Linux C library has no regex */
+#if !defined HAVE_RE && !defined _WIN32 && !defined __WATCOMC__
+#define HAVE_RE 1
+#endif
+#if HAVE_RE
+#include <regex.h>
 #endif
 
 #define LKC_DIRECT_LINK
@@ -46,7 +52,7 @@ void sym_add_default(struct symbol *sym, const char *def)
 void sym_init(void)
 {
 	struct symbol *sym;
-#ifndef __MINGW32__
+#ifndef _WIN32
 	struct utsname uts;
 #endif
 	char *p;
@@ -56,7 +62,7 @@ void sym_init(void)
 		return;
 	inited = true;
 
-#ifndef __MINGW32__
+#ifndef _WIN32
 	uname(&uts);
 #endif
 
@@ -77,7 +83,7 @@ void sym_init(void)
 	sym = sym_lookup("UNAME_RELEASE", 0);
 	sym->type = S_STRING;
 	sym->flags |= SYMBOL_AUTO;
-#ifdef __MINGW32__
+#ifdef _WIN32
 	sym_add_default(sym, "UNKNOWN");
 #else
 	sym_add_default(sym, uts.release);
@@ -727,10 +733,6 @@ struct symbol *sym_find(const char *name)
 
 	return symbol;
 }
-
-#if !defined HAVE_RE && !defined __MINGW32__
-#define HAVE_RE 1
-#endif
 
 struct symbol **sym_re_search(const char *pattern)
 {

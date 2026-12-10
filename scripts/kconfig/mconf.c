@@ -12,7 +12,7 @@
 /* On Darwin, this may be needed to get SIGWINCH: */
 #define _DARWIN_C_SOURCE 1
 
-#ifndef __MINGW32__
+#ifndef _WIN32
 #include <sys/ioctl.h>
 #include <sys/wait.h>
 #else
@@ -22,18 +22,19 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <stdint.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h> /* for strcasecmp */
-#ifndef __MINGW32__
+#ifndef _WIN32
 #include <termios.h>
 #endif
 #include <unistd.h>
 #include <locale.h>
 
-#ifndef __MINGW32__
+#ifndef _WIN32
 #ifndef SIGWINCH
 #define SIGWINCH 28
 #endif
@@ -278,13 +279,13 @@ static char input_buf[4096];
 static const char filename[] = ".config";
 static char *args[1024], **argptr = args;
 static int indent;
-#ifndef __MINGW32__
+#ifndef _WIN32
 static struct termios ios_org;
 #endif
 static int rows = 0, cols = 0;
 static struct menu *current_menu;
 static int child_count;
-#ifndef __MINGW32__
+#ifndef _WIN32
 static int do_resize;
 #endif
 static int single_menu_mode;
@@ -304,7 +305,7 @@ static int cprint1(const char *fmt, ...);
 static void cprint_done(void);
 static int cprint(const char *fmt, ...);
 
-#ifdef __MINGW32__
+#ifdef _WIN32
 struct winsize {
 	unsigned short ws_row, ws_col;
 	unsigned short ws_xpixel, ws_ypixel;
@@ -338,7 +339,7 @@ static void init_wsize(void)
 	struct winsize ws;
 	char *env;
 
-#ifndef __MINGW32__
+#ifndef _WIN32
 	if (!ioctl(STDIN_FILENO, TIOCGWINSZ, &ws)) {
 #else
 	if (mingw_get_terminal_width_height(&ws) == 0) {
@@ -504,7 +505,7 @@ static void winch_handler(int sig)
 }
 #endif
 
-#ifdef __MINGW32__
+#ifdef _WIN32
 static char *
 quote_arg(const char *arg)
 {
@@ -618,7 +619,7 @@ static int mingw_pipe(HANDLE *pipe)
 
 static int exec_conf(void)
 {
-#ifdef __MINGW32__
+#ifdef _WIN32
 	char **a, *cmd;
 	int fd, size, len = 0;
 	STARTUPINFO siStartInfo;
@@ -1287,7 +1288,7 @@ static void conf_save(void)
 
 static void conf_cleanup(void)
 {
-#ifndef __MINGW32__
+#ifndef _WIN32
 	tcsetattr(1, TCSAFLUSH, &ios_org);
 #endif
 	unlink(".help.tmp");
@@ -1318,7 +1319,7 @@ int main(int ac, char **av)
 			single_menu_mode = 1;
 	}
 
-#ifndef __MINGW32__
+#ifndef _WIN32
 	tcgetattr(1, &ios_org);
 #endif
 	atexit(conf_cleanup);

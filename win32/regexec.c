@@ -626,7 +626,8 @@ re_search_internal (const regex_t *preg,
   int fl_longest_match, match_first, match_kind, match_last = -1;
   int extra_nmatch;
   int sb, ch;
-#if defined _LIBC || (defined __STDC_VERSION__ && __STDC_VERSION__ >= 199901L)
+#if defined _LIBC || (defined __STDC_VERSION__ && __STDC_VERSION__ >= 199901L \
+	&& !defined __WATCOMC__)
   re_match_context_t mctx = { .dfa = dfa };
 #else
   re_match_context_t mctx;
@@ -635,7 +636,8 @@ re_search_internal (const regex_t *preg,
 		   && range && !preg->can_be_null) ? preg->fastmap : NULL;
   RE_TRANSLATE_TYPE t = preg->translate;
 
-#if !(defined _LIBC || (defined __STDC_VERSION__ && __STDC_VERSION__ >= 199901L))
+#if !(defined _LIBC || (defined __STDC_VERSION__ && __STDC_VERSION__ >= 199901L \
+	&& !defined __WATCOMC__))
   memset (&mctx, '\0', sizeof (re_match_context_t));
   mctx.dfa = dfa;
 #endif

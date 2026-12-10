@@ -357,7 +357,7 @@ static void re_wrap(void)
 	int dst_idx;
 	int new_cur_fline = 0;
 	uint32_t lineno;
-	char linebuf[w + 1];
+	BB_VLA(char, linebuf, w + 1);
 	const char **old_flines = flines;
 	const char *s;
 	char **new_flines = NULL;
@@ -843,7 +843,7 @@ static void print_found(const char *line)
 	char *growline;
 	regmatch_t match_structs;
 
-	char buf[width+1];
+	BB_VLA(char, buf, width+1);
 	const char *str = line;
 	char *p = buf;
 	size_t n;
@@ -907,7 +907,7 @@ void print_found(const char *line);
 
 static void print_ascii(const char *str)
 {
-	char buf[width+1];
+	BB_VLA(char, buf, width+1);
 	char *p;
 	size_t n;
 

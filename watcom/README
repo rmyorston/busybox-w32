@@ -1,0 +1,306 @@
+Building busybox-w32 with Open Watcom
+=====================================
+
+This is an experimental build of busybox with the Open Watcom v2 C
+compiler (https://github.com/open-watcom/open-watcom-v2).  Three targets
+are supported, all 32-bit i386:
+
+  * Windows (PE32 console executable), using the busybox-w32 MinGW
+    compatibility layer in win32/;
+  * Linux (static ELF executable), using Open Watcom's own Linux C
+    library plus the compatibility code in this directory;
+  * DOS (protected mode executable for a DOS extender), using Open
+    Watcom's DOS C library plus the compatibility code in this
+    directory.  See "DOS" below.
+
+Building with Open Watcom is a configuration option, not a separate
+platform:  choose the platform as usual (CONFIG_PLATFORM_MINGW32 or
+CONFIG_PLATFORM_POSIX) and "Open Watcom" under "Compiler" in the top
+menu of menuconfig;  for DOS, also enable CONFIG_WATCOM_DOS.  The
+version string gets a "-watcom" suffix.
+
+Tested with Open Watcom C 2.0 beta (Current-build snapshot, December
+2026), on an x86-64 Linux host and natively on Windows (under Wine).
+
+
+Building on a Linux host
+------------------------
+
+Open Watcom's tools must be on the PATH and WATCOM must point at the
+installation, e.g. for the Linux snapshot unpacked in /opt/ow:
+
+    export WATCOM=/opt/ow
+    export PATH=$WATCOM/binl64:$WATCOM/binl:$PATH
+
+GNU make and a host gcc (for the kconfig and build helper programs) are
+also needed.  Out-of-tree builds are recommended:
+
+    mkdir build && cd build
+    make -f /path/to/busybox-w32/Makefile KBUILD_SRC=/path/to/busybox-w32 \
+        watcom386_win32_defconfig      # or watcom386_linux_defconfig
+    make
+
+The result is busybox.exe (Windows) or busybox (Linux).  A wlink map
+file is written next to it (busybox.exe.map / busybox.map).
+
+On a host without gcc, Open Watcom can build the helper programs as
+well:  add HOST_COMPILER=owcc to both make commands.
+
+The defconfigs are:
+
+  watcom386_win32_defconfig   mingw32_defconfig + COMPILER_WATCOM
+  watcom386_linux_defconfig   defconfig + COMPILER_WATCOM, minus the
+                              applets that don't build (see below)
+
+
+Building natively on Windows
+----------------------------
+
+Besides Open Watcom, this needs GNU make for Windows and a busybox-w32
+binary (any build, e.g. one from https://frippery.org/busybox/, or one
+built with Open Watcom) to provide sh and the usual utilities.  Open
+Watcom builds the helper programs too, so no gcc is needed.
+
+Set up Open Watcom's environment, e.g. for an installation in C:\WATCOM:
+
+    set WATCOM=C:\WATCOM
+    set INCLUDE=%WATCOM%\h;%WATCOM%\h\nt
+    set PATH=%WATCOM%\binnt64;%WATCOM%\binnt;%PATH%
+
+and make sure busybox's applets and make.exe can be found on the PATH
+(e.g. 'busybox --install C:\bb' and add C:\bb).  Then start busybox's
+shell and run GNU make from there:
+
+    busybox sh -l
+    cd /path/to/busybox-w32
+    make.exe HOST_COMPILER=owcc watcom386_win32_defconfig
+    make.exe HOST_COMPILER=owcc
+
+Two things to watch for:
+
+  * Run make from inside busybox sh, not directly from cmd.exe or
+    PowerShell.  busybox sh converts the names of variables it gets from
+    a Windows environment to upper case, which would turn the srctree
+    and objtree variables that make passes to its scripts into SRCTREE
+    and OBJTREE.  Once the shell has done this, the shells that make
+    starts don't do it again.
+  * Type make.exe, not make:  busybox has a make applet of its own,
+    which is preferred over an external make.
+
+
+Building with wmake only
+------------------------
+
+For the configuration in watcom386_win32_defconfig there's also a
+makefile for Open Watcom's own wmake, so that busybox can be built with
+nothing but Open Watcom:  no GNU make, no shell, no other tools.  From
+the top of the source tree, with Open Watcom set up as above:
+
+    wmake -f watcom/wmake/win32.mk
+
+The result is wbuild_win32\busybox.exe.  'wmake -f watcom/wmake/win32.mk
+clean' removes the wbuild_win32 directory.  The same makefile works with
+the Linux version of wmake.
+
+watcom/wmake/win32.mk and the headers in watcom/wmake/win32/ (the ones
+kbuild generates:  autoconf.h, the applet tables, the usage texts, ...)
+are made by watcom/mkwmake.sh from a completed kbuild build.  Run it
+again after changing the configuration or updating the sources, e.g.:
+
+    mkdir /tmp/bw && cd /tmp/bw
+    make -f /path/to/busybox-w32/Makefile KBUILD_SRC=/path/to/busybox-w32 \
+        watcom386_win32_defconfig
+    make
+    /path/to/busybox-w32/watcom/mkwmake.sh /tmp/bw
+
+The script works for any configuration with CONFIG_COMPILER_WATCOM,
+including the Linux one (it then writes watcom/wmake/linux.mk).  It
+needs a POSIX shell, sed and awk;  it has only been tried on Linux,
+but should work with busybox-w32 too.
+
+
+DOS
+---
+
+With CONFIG_WATCOM_DOS (and the POSIX platform) busybox is built as a
+32-bit protected mode DOS program, busybox.exe.  It needs a 386 or
+better, and should run under MS-DOS, FreeDOS and the DOS box of Windows
+9x as well as in DOSBox, where it was tested.  Build it like the Linux version:
+
+    make -f /path/to/busybox-w32/Makefile KBUILD_SRC=/path/to/busybox-w32 \
+        watcom386_dos_defconfig
+    make
+
+The DOS extender is a configuration choice:
+
+  * DOS/32A (the default):  the open source DOS/32 Advanced extender,
+    which comes with Open Watcom, is bound into busybox.exe, so nothing
+    else is needed.
+  * DOS/4GW:  needs Open Watcom's DOS4GW.EXE on the PATH or next to
+    busybox.exe.
+
+Run applets as 'busybox APPLET ...', or copy busybox.exe to APPLET.EXE
+(e.g. GREP.EXE):  DOS has no links, but busybox finds the applet from
+its own name, ignoring case and the .EXE.
+
+DOS has no processes running side by side, no pipes, no users and no
+terminal settings, and watcom386_dos_defconfig has only applets that
+manage without them:  file, text and archive tools (cat, cp, ls, find,
+grep, sed, awk, diff, sort, md5sum, tar, gzip, bzip2, unzip, xargs,
+...) and the hush shell ('busybox sh SCRIPT', or 'busybox sh' for a
+prompt).  What the compatibility layer does instead:
+
+  * fork() isn't possible, so hush uses its no-MMU code, which needs
+    only vfork().  vfork() is emulated with setjmp():  the "child" runs
+    inside the shell until it calls exec*() or _exit(), then the
+    shell's file descriptors 0-19 are put back and vfork() returns
+    again, this time in the parent, with a made-up process id.
+    waitpid() returns the child's saved exit status.
+  * exec*() runs the program to completion (spawnve) instead of
+    replacing the current one.  busybox itself is run again as
+    'busybox.exe APPLET ARGS';  when the arguments don't fit in DOS's
+    126 character command line, or contain characters COMMAND.COM
+    would mangle, they're passed in a temporary file with
+    --bb-args=FILE.  Scripts starting with #! are run with
+    'busybox sh', .BAT files with %COMSPEC% /C.
+  * pipe() is a temporary file:  the commands of a pipeline run one
+    after the other, each one's output complete before the next one
+    starts.  So a pipeline that never ends on its own (yes | head)
+    never ends on DOS either, and interactive pipelines don't work.
+    Command substitution and here documents use the same mechanism.
+    The files go in %TMP%:  with a RAM drive (RAMDRIVE.SYS, XMSDSK,
+    ...) at R:, 'set TMP=R:\' keeps them in memory.
+  * /dev/null and /dev/tty are the NUL and CON devices;  reading
+    /dev/null gives an empty file.
+  * Compressed archives (tar -z/-j/-J, unzip of compressed members) are
+    decompressed into a temporary file rather than through a pipe;
+    compressing (tar -cz) writes the archive to a temporary file and
+    then runs 'busybox gzip' (or bzip2) on it.  Temporary files go in
+    %TMP%, %TEMP% or the current directory and are deleted at exit.
+  * Outside the shell's vfork(), exec*() runs the program to
+    completion and exits with its status;  popen() uses a temporary
+    file.
+  * Every file belongs to root (uid 0), the only user.  stat() makes up
+    an inode number from the full path, so that two names for the same
+    file are recognised.
+  * Temporary file names made from a "nameXXXXXX" template are turned
+    into 8.3 names (XXXXXX.TMP):  DOS would otherwise silently shorten
+    them, possibly to the name of an existing file.
+  * rename() replaces an existing file, as POSIX requires.
+  * Long file names are used where DOS provides them (Windows 9x,
+    DOSBox-X, or a driver such as DOSLFN), through Open Watcom's LFN
+    library (built with __WATCOM_LFN__);  otherwise names are 8.3.
+  * Files and redirected stdin/stdout/stderr are in binary mode, the
+    console in text mode.  Path names may use / or \;  busybox shows /.
+  * PATH is separated by ';', as in DOS.  The shell changes the ':'
+    separators of a Unix style PATH (PATH=/bin:$PATH) into ';', as
+    busybox-w32's ash does on Windows, and finds programs with or
+    without .COM, .EXE or .BAT.
+  * Without TZ, or with a TZ that has no offset (TZ=UTC), times are
+    taken as UTC (Open Watcom would otherwise assume US Eastern time).
+  * COMMAND.COM can't redirect stderr:  with BB_STDERR=FILE set, error
+    messages are appended to FILE.
+
+There are no background jobs (&), no job control and no command line
+editing in the shell, and signals other than Ctrl-C don't exist.
+
+The DOS port has been tested in DOSBox (8.3 names) and DOSBox-X (long
+file names), where busybox's own testsuite runs with the shell;  not
+yet on real MS-DOS, FreeDOS or Windows 9x.
+
+
+How it works
+------------
+
+watcom/include/watcom_prelude.h is force-included in every compile.  It
+removes __attribute__ (Open Watcom only honours one -include, so it
+also pulls in autoconf.h).  include/libbb.h then includes
+include/watcom_win32.h, include/watcom_linux.h or include/watcom_dos.h
+with the per-target compatibility definitions.
+
+Replacement system headers live in watcom/nt/ (Windows), watcom/linux/
+(Linux) and watcom/dos/ (DOS) and are searched before Open Watcom's own.
+
+Missing library functions are in watcom/watcom_compat-win32.c,
+watcom/watcom_compat-linux.c and watcom/watcom_compat-dos.c, with the
+plain C ones needed by both Linux and DOS in watcom/watcom_compat-posix.c.  On Linux most of them are thin wrappers
+around i386 system calls (int 0x80), plus small implementations of
+things like getaddrinfo() (IPv4 only), syslog(), scandir() and the
+<mntent.h> functions.  The win32/ implementations of regex, strptime
+and the character-class helpers are reused on Linux too.
+
+The link is done by wlink directly (see the top-level Makefile), and
+watcom/nt/imports.lnk declares the advapi32 Safer* imports that Open
+Watcom's import libraries lack.
+
+C features that Open Watcom doesn't support were avoided in the shared
+code:  the "?:" operator without a middle operand, variable-length
+arrays (BB_VLA() in include/platform.h uses alloca instead), statement
+expressions, compound literals and arithmetic on string literals in
+static initialisers.  As __attribute__((packed)) is ignored, the few
+on-disk/on-wire structures that need it get #pragma pack.
+
+
+Known problems and limitations
+------------------------------
+
+General:
+  * 32-bit only.
+  * The GCC assembly versions of the SHA hashes are not used.
+
+Windows:
+  * Only tested under Wine so far.
+  * Open Watcom's C library uses different signal numbers from MSVCRT;
+    this has not been looked at yet.
+
+Linux:
+  * off_t is 32 bits, so CONFIG_LFS must be off (files > 2GB are not
+    supported).
+  * No IPv6; getaddrinfo() and friends are IPv4-only.
+  * No glob(): ash uses its internal glob, hush is disabled.
+  * Applets disabled in watcom386_linux_defconfig because they need
+    Linux kernel headers or libc features that are missing:  most of
+    the networking applets that talk to the kernel (ip, ifconfig, route,
+    ping, traceroute, udhcpc/udhcpd, arp, ...), syslogd/klogd/logger,
+    the module utilities, fdisk, hwclock, mkfs.ext2/vfat, and a number
+    of hardware specific tools.
+  * Running the testsuite gives a few failures beyond those of a gcc
+    build with the same configuration, from Open Watcom's C library:
+    POSIX TZ rules with DST changes (date -d @N with TZ=EET-2EEST,...),
+    and one ls unicode test.
+
+Open Watcom C library bugs that are worked around:
+  * sigfillset()/sigemptyset() write 128 bytes, but sigset_t is 8.
+  * dirname() mishandles relative paths and repeated slashes (Windows:
+    it returns "." for any relative path).
+  * strftime() lacks %k, %l, %P and %s.
+  * printf() converts floating point numbers to about 20 significant
+    digits and pads the rest with zeros, and drops the sign of -0.0.
+    watcom/printf.c replaces the printf() family:  %e, %f and %g give
+    the exact decimal value, as glibc and MSVCRT do.
+  * The DOS and Windows headers define EXIT_FAILURE as 255.
+  * TZ needs an offset after the zone name:  TZ=UTC is taken as UTC0.
+
+
+Open Watcom NT C library differences that are worked around:
+  * spawnve() replaces argv[0] with the program's path and passes only
+    file descriptors 0-2 to the child.  watcom_compat-win32.c has a
+    replacement that passes the descriptor table the way MSVCRT does
+    (STARTUPINFO.lpReserved2), and picks it up again at startup.
+  * The startup code splits the command line differently from MSVCRT:
+    argv[0] is the module's path, backslashes before a double quote are
+    mishandled and empty arguments are dropped.  The command line is
+    split again with MSVCRT's rules at the start of main().
+  * _open_osfhandle() ignores _fmode and opens in text mode;  standard
+    input/output are also in text mode.  binmode.obj is linked in and
+    everything is switched to binary mode.
+  * _vsnprintf(NULL, 0, ...) returns -1 instead of the needed length.
+  * _pipe() ignores _fmode and opens in text mode.
+  * In text mode read() drops every CR, where MSVCRT only turns CR LF
+    into LF (awk reads its input in text mode).  Descriptors put in text
+    mode stay in binary mode, and reads do what MSVCRT does.
+  * _putenv() keeps the string it's given, as POSIX putenv() does,
+    where MSVCRT's makes a copy.
+  * errno values are numbered differently (ENOENT is 1):  awk's ERRNO
+    gives the usual numbers.
+  * time_t is unsigned.

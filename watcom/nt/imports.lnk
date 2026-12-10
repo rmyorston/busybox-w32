@@ -1,0 +1,4 @@
+# wlink directives:  functions missing from Open Watcom's import libraries
+import '_SaferCreateLevel@20' advapi32.SaferCreateLevel
+import '_SaferComputeTokenFromLevel@20' advapi32.SaferComputeTokenFromLevel
+import '_SaferCloseLevel@4' advapi32.SaferCloseLevel

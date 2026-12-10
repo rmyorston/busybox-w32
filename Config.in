@@ -23,6 +23,79 @@ config PLATFORM_MINGW32
 
 endchoice
 
+choice
+	prompt "Compiler"
+	default COMPILER_GCC
+	help
+	  The C compiler busybox is built with
+
+config COMPILER_GCC
+	bool "GCC or clang"
+
+config COMPILER_WATCOM
+	bool "Open Watcom (experimental)"
+	help
+	Build busybox with the Open Watcom v2 C compiler instead of GCC
+	or clang.  This is experimental:  not all applets build or work.
+
+	With the MS Windows platform this builds a 32-bit Windows binary.
+	With the POSIX platform this builds a 32-bit Linux binary.
+
+	See watcom/README for details.
+
+config COMPILER_MSVC
+	bool "Microsoft Visual C++ (experimental)"
+	depends on PLATFORM_MINGW32
+	help
+	Build busybox with Microsoft's C compiler (cl.exe) instead of GCC
+	or clang.  This is experimental.
+
+	Whether a 32-bit or 64-bit binary is built depends on the MSVC
+	environment, as set up by Visual Studio's developer command
+	prompts.
+
+	See msvc/README for details.
+
+endchoice
+
+config WATCOM_DOS
+	bool "Build for DOS (32-bit, with a DOS extender)"
+	default n
+	depends on COMPILER_WATCOM && PLATFORM_POSIX
+	help
+	Build a 32-bit DOS executable, busybox.exe, instead of a Linux
+	binary.  It needs a 386 or better and a DOS extender, see below.
+
+	DOS has no processes running side by side, pipes, users or
+	terminal control.  Applets that work on files and text are
+	available, and the hush shell, which runs pipelines one command
+	after the other through temporary files.
+
+	See watcom/README for details.
+
+choice
+	prompt "DOS extender"
+	default WATCOM_DOS_DOS32A
+	depends on WATCOM_DOS
+	help
+	The DOS extender that runs busybox in 32-bit protected mode.
+
+config WATCOM_DOS_DOS32A
+	bool "DOS/32A (built in)"
+	help
+	DOS/32 Advanced, an open source DOS extender that comes with
+	Open Watcom, is bound into busybox.exe:  nothing else is
+	needed to run it.
+
+config WATCOM_DOS_DOS4GW
+	bool "DOS/4GW (DOS4GW.EXE needed)"
+	help
+	Open Watcom's version of the DOS/4GW extender.  DOS4GW.EXE must
+	be on the PATH, or in the same directory as busybox.exe, when
+	it is run.
+
+endchoice
+
 menu "Settings"
 
 config DESKTOP

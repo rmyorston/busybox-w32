@@ -584,7 +584,7 @@ int conf_write(const char *name)
 	fclose(out);
 	if (out_h) {
 		fclose(out_h);
-#ifdef __MINGW32__
+#ifdef _WIN32
 		unlink("include/autoconf.h");
 #endif
 		rename(".tmpconfig.h", "include/autoconf.h");
@@ -593,13 +593,13 @@ int conf_write(const char *name)
 		if (!name)
 			name = conf_def_filename;
 		sprintf(tmpname, "%s.old", name);
-#ifdef __MINGW32__
+#ifdef _WIN32
 		unlink(tmpname);
 #endif
 		rename(name, tmpname);
 	}
 	sprintf(tmpname, "%s%s", dirname, basename);
-#ifdef __MINGW32__
+#ifdef _WIN32
 	unlink(tmpname);
 #endif
 	if (rename(newname, tmpname))

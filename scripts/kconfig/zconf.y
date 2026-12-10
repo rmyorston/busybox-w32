@@ -14,7 +14,7 @@
 #define LKC_DIRECT_LINK
 #include "lkc.h"
 
-#define printd(mask, fmt...) if (cdebug & (mask)) printf(fmt)
+#define printd(mask, ...) if (cdebug & (mask)) printf(__VA_ARGS__)
 
 #define PRINTD		0x0001
 #define DEBUG_PARSE	0x0002

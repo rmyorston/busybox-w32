@@ -1135,6 +1135,10 @@ static uint32_t buffer_read_le_u32(STATE_PARAM_ONLY)
 #endif
 static int check_header_gzip(STATE_PARAM transformer_state_t *xstate)
 {
+#if BB_NO_GNU_C
+/* PACKED is ignored */
+# pragma pack(push, 1)
+#endif
 	union { /* see RFC 1952 */
 		unsigned char raw[8];
 		struct {
@@ -1145,6 +1149,9 @@ static int check_header_gzip(STATE_PARAM transformer_state_t *xstate)
 			uint8_t os_flags_UNUSED;   /* 0:FAT(DOS,OS/2,NT,Win32) 3:Unix 7:Macintosh 11:NTFS/NT 255:unknown, etc */
 		} PACKED formatted;
 	} *header;
+#if BB_NO_GNU_C
+# pragma pack(pop)
+#endif
 	uint8_t flags;
 
 	BUILD_BUG_ON(sizeof(*header) != 8);
