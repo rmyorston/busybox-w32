@@ -113,10 +113,14 @@ void bb_dos_init(int *argcp, char ***argvp)
 	argv = *argvp;
 	if (argv[0])
 		bb_dos_exe = strdup(argv[0]);
-	/* OW assumes US Eastern time without TZ:  take the DOS clock to
-	 * be UTC instead, unless told otherwise */
-	if (!getenv("TZ"))
+	/* OW assumes US Eastern time without TZ, or with a TZ that has no
+	 * offset (TZ=UTC):  take the DOS clock to be UTC instead, unless
+	 * told otherwise */
+	s = getenv("TZ");
+	if (!s || !*s)
 		putenv((char *)"TZ=UTC0");
+	else if (!strpbrk(s, "0123456789"))
+		putenv(xasprintf("TZ=%s0", s));
 	tzset();
 	/* COMMAND.COM can't redirect stderr:  BB_STDERR=FILE does */
 	s = getenv("BB_STDERR");

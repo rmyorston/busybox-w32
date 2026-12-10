@@ -970,9 +970,10 @@ winansi_vsnprintf(char *buf, size_t size, const char *format, va_list list)
 
 #if defined(__WATCOMC__)
 	/* Open Watcom's _vsnprintf(NULL, 0, ...) returns -1 rather than
-	 * the required length, but its vsnprintf() is C99-compliant. */
+	 * the required length;  watcom/printf.c has a replacement that
+	 * also gets floating point conversions right. */
 	(void)list2;
-	return (vsnprintf)(buf, size, format, list);
+	return bb_watcom_vsnprintf(buf, size, format, list);
 #endif
 	va_copy(list2, list);
 	len = _vsnprintf(NULL, 0, format, list2);
@@ -1018,7 +1019,12 @@ int FAST_FUNC winansi_vfprintf(FILE *stream, const char *format, va_list list)
 
 abort:
 	SetLastError(0);
-	if ((rv=vfprintf(stream, format, list)) == EOF || ferror(stream) != 0)
+#if defined(__WATCOMC__)
+	rv = bb_watcom_vfprintf(stream, format, list);
+#else
+	rv = vfprintf(stream, format, list);
+#endif
+	if (rv == EOF || ferror(stream) != 0)
 		check_pipe(stream);
 	return rv;
 }

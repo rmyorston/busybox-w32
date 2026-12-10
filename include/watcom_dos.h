@@ -22,6 +22,7 @@
 #undef EXIT_FAILURE
 #define EXIT_FAILURE 1
 #include <stdio.h>
+#include "watcom_printf.h"
 #include <string.h>
 #include <signal.h>
 #include <fcntl.h>

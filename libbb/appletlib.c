@@ -1328,6 +1328,7 @@ int main(int argc UNUSED_PARAM, char **argv)
 	 * command line the way MSVCRT does */
 	bb_watcom_inherit_fds();
 	argv = bb_watcom_argv(&argc, argv);
+	bb_watcom_fix_tz();
 #endif
 #if ENABLE_WATCOM_DOS
 	bb_dos_init(&argc, &argv);

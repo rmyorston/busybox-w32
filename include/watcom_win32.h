@@ -21,6 +21,8 @@
 /* Open Watcom's DOS and Windows headers say 255 */
 #undef EXIT_FAILURE
 #define EXIT_FAILURE 1
+#define WATCOM_PRINTF_SPRINTF_ONLY 1
+#include "watcom_printf.h"
 #include <string.h>
 #include <strings.h>
 #include <signal.h>
@@ -105,9 +107,24 @@ static inline int bb_watcom_open_osfhandle(intptr_t h, int flags)
 	return _open_osfhandle(h, flags);
 }
 #define _open_osfhandle(h, f) bb_watcom_open_osfhandle(h, f)
+
+/* In text mode Open Watcom's read() drops every CR;  MSVCRT's turns
+ * only CR LF into LF.  Descriptors put in text mode stay in binary
+ * mode, and bb_watcom_read() does what MSVCRT does. */
+int bb_watcom_setmode(int fd, int mode);
+#define _setmode(fd, mode) bb_watcom_setmode(fd, mode)
+int bb_watcom_read(int fd, void *buf, unsigned count);
+void bb_watcom_forget_fd(int fd);
 intptr_t bb_watcom_spawnve(int mode, const char *path,
 		char *const *argv, char *const *envp);
 void bb_watcom_inherit_fds(void);
+void bb_watcom_fix_tz(void);
+
+/* OW's dirname() returns "." for any relative path */
+#include <libgen.h>
+#undef dirname
+#define dirname bb_watcom_dirname
+char *bb_watcom_dirname(char *path);
 char **bb_watcom_argv(int *argcp, char **argv);
 
 #ifndef P_DETACH

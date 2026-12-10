@@ -196,8 +196,8 @@ prompt).  What the compatibility layer does instead:
     separators of a Unix style PATH (PATH=/bin:$PATH) into ';', as
     busybox-w32's ash does on Windows, and finds programs with or
     without .COM, .EXE or .BAT.
-  * Without TZ, times are taken as UTC (Open Watcom would otherwise
-    assume US Eastern time).
+  * Without TZ, or with a TZ that has no offset (TZ=UTC), times are
+    taken as UTC (Open Watcom would otherwise assume US Eastern time).
   * COMMAND.COM can't redirect stderr:  with BB_STDERR=FILE set, error
     messages are appended to FILE.
 
@@ -264,16 +264,22 @@ Linux:
     ping, traceroute, udhcpc/udhcpd, arp, ...), syslogd/klogd/logger,
     the module utilities, fdisk, hwclock, mkfs.ext2/vfat, and a number
     of hardware specific tools.
-  * Running the testsuite gives five failures beyond those of a gcc build
-    with the same configuration, all from Open Watcom's C library:
-    printf("%f") of very large numbers and of -0.0 (awk, seq), POSIX
-    TZ rules with DST changes (date -d @N with TZ=EET-2EEST,...), and
-    one ls unicode test.
+  * Running the testsuite gives a few failures beyond those of a gcc
+    build with the same configuration, from Open Watcom's C library:
+    POSIX TZ rules with DST changes (date -d @N with TZ=EET-2EEST,...),
+    and one ls unicode test.
 
 Open Watcom C library bugs that are worked around:
   * sigfillset()/sigemptyset() write 128 bytes, but sigset_t is 8.
-  * dirname() mishandles relative paths and repeated slashes.
+  * dirname() mishandles relative paths and repeated slashes (Windows:
+    it returns "." for any relative path).
   * strftime() lacks %k, %l, %P and %s.
+  * printf() converts floating point numbers to about 20 significant
+    digits and pads the rest with zeros, and drops the sign of -0.0.
+    watcom/printf.c replaces the printf() family:  %e, %f and %g give
+    the exact decimal value, as glibc and MSVCRT do.
+  * The DOS and Windows headers define EXIT_FAILURE as 255.
+  * TZ needs an offset after the zone name:  TZ=UTC is taken as UTC0.
 
 
 Open Watcom NT C library differences that are worked around:
@@ -289,4 +295,12 @@ Open Watcom NT C library differences that are worked around:
     input/output are also in text mode.  binmode.obj is linked in and
     everything is switched to binary mode.
   * _vsnprintf(NULL, 0, ...) returns -1 instead of the needed length.
+  * _pipe() ignores _fmode and opens in text mode.
+  * In text mode read() drops every CR, where MSVCRT only turns CR LF
+    into LF (awk reads its input in text mode).  Descriptors put in text
+    mode stay in binary mode, and reads do what MSVCRT does.
+  * _putenv() keeps the string it's given, as POSIX putenv() does,
+    where MSVCRT's makes a copy.
+  * errno values are numbered differently (ENOENT is 1):  awk's ERRNO
+    gives the usual numbers.
   * time_t is unsigned.

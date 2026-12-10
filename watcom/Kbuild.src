@@ -9,6 +9,7 @@
 lib-y:=
 
 lib-$(CONFIG_COMPILER_WATCOM) += getopt.o
+lib-$(CONFIG_COMPILER_WATCOM) += printf.o
 ifeq ($(CONFIG_PLATFORM_MINGW32),y)
 lib-$(CONFIG_COMPILER_WATCOM) += watcom_compat-win32.o
 else ifeq ($(CONFIG_WATCOM_DOS),y)

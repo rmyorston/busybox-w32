@@ -15,6 +15,7 @@
 #include <unistd.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include "watcom_printf.h"
 #include <string.h>
 #include <signal.h>
 #include <fcntl.h>

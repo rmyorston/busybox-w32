@@ -201,6 +201,17 @@ intptr_t bb_watcom_spawnve(int mode, const char *path,
 	}
 }
 
+/* Open Watcom wants an offset after the zone name in TZ, and takes US
+ * Eastern time when there isn't one:  make TZ=UTC mean UTC0. */
+void bb_watcom_fix_tz(void)
+{
+	const char *tz = getenv("TZ");
+
+	if (tz && *tz && !strpbrk(tz, "0123456789"))
+		putenv(xasprintf("TZ=%s0", tz));
+	tzset();
+}
+
 /* Recreate the file descriptors (>= 3) a parent passed in lpReserved2 */
 void bb_watcom_inherit_fds(void)
 {
@@ -333,4 +344,115 @@ char **bb_watcom_argv(int *argcp, char **argv)
 	nargv[argc] = NULL;
 	*argcp = argc;
 	return nargv;
+}
+
+/* --- MSVCRT style text mode reads (see watcom_win32.h) --- */
+
+#undef read
+
+#define TEXT_FDS 64
+static struct {
+	HANDLE h;	/* the handle the descriptor had when marked */
+	int pending;	/* a byte read ahead after a CR, or -1 */
+} text_fd[TEXT_FDS];
+
+static int is_text_fd(int fd)
+{
+	if (fd < 0 || fd >= TEXT_FDS || !text_fd[fd].h)
+		return 0;
+	if ((HANDLE)_get_osfhandle(fd) != text_fd[fd].h) {
+		/* closed behind our back (fclose()), and reused */
+		text_fd[fd].h = NULL;
+		return 0;
+	}
+	return 1;
+}
+
+void bb_watcom_forget_fd(int fd)
+{
+	if (fd >= 0 && fd < TEXT_FDS)
+		text_fd[fd].h = NULL;
+}
+
+#undef _setmode
+int bb_watcom_setmode(int fd, int mode)
+{
+	int old = is_text_fd(fd) ? O_TEXT : O_BINARY;
+
+	if (setmode(fd, O_BINARY) == -1)
+		return -1;
+	if (fd >= 0 && fd < TEXT_FDS) {
+		text_fd[fd].h = (mode & O_TEXT) ? (HANDLE)_get_osfhandle(fd) : NULL;
+		text_fd[fd].pending = -1;
+	}
+	return old;
+}
+
+int bb_watcom_read(int fd, void *buf, unsigned count)
+{
+	char *b = buf;
+	int n = 0, r, i, j;
+	unsigned char c;
+
+	if (!is_text_fd(fd) || count == 0)
+		return read(fd, buf, count);
+	if (text_fd[fd].pending >= 0) {
+		b[n++] = (char)text_fd[fd].pending;
+		text_fd[fd].pending = -1;
+	}
+	if ((unsigned)n < count) {
+		r = read(fd, b + n, count - n);
+		if (r < 0 && n == 0)
+			return r;
+		if (r > 0)
+			n += r;
+	}
+	for (i = j = 0; i < n; i++) {
+		if (b[i] == '\r') {
+			if (i + 1 < n) {
+				if (b[i + 1] == '\n')
+					continue;	/* CR LF:  keep the LF */
+			} else if (read(fd, &c, 1) == 1) {
+				if (c == '\n') {
+					b[j++] = '\n';
+					continue;
+				}
+				text_fd[fd].pending = c;
+			}
+		}
+		b[j++] = b[i];
+	}
+	return j;
+}
+
+/* dirname(), with '/' or '\\' as separators and an optional drive */
+#define IS_SEP(c) ((c) == '/' || (c) == '\\')
+char *bb_watcom_dirname(char *path)
+{
+	static char dot[] = ".";
+	char *start, *p;
+
+	if (!path || !*path)
+		return dot;
+	start = path;
+	if (isalpha((unsigned char)path[0]) && path[1] == ':')
+		start += 2;
+	p = start + strlen(start);
+	while (p > start + 1 && IS_SEP(p[-1]))	/* trailing separators */
+		p--;
+	while (p > start && !IS_SEP(p[-1]))	/* the last component */
+		p--;
+	if (p == start) {			/* no directory in it */
+		if (start == path)
+			return dot;
+		if (!*start)			/* C: */
+			return path;
+		start[0] = '.';			/* C:file -> C:. */
+		start[1] = '\0';
+		return path;
+	}
+	while (p > start + 1 && IS_SEP(p[-1]))
+		p--;
+	*p = '\0';
+	return path;
 }

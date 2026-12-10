@@ -1120,9 +1120,35 @@ static var *setvar_i(var *v, double value)
 	return v;
 }
 
+#if defined(__WATCOMC__) && !defined(__LINUX__)
+/* Open Watcom's DOS and Windows C library numbers errno values its own
+ * way:  give ERRNO the numbers MSVCRT (and mostly POSIX) uses. */
+static int usual_errno(int e)
+{
+	switch (e) {
+	case EPERM: return 1;   case ENOENT: return 2;  case ESRCH: return 3;
+	case EINTR: return 4;   case EIO: return 5;     case ENXIO: return 6;
+	case E2BIG: return 7;   case ENOEXEC: return 8; case EBADF: return 9;
+	case ECHILD: return 10; case EAGAIN: return 11; case ENOMEM: return 12;
+	case EACCES: return 13; case EFAULT: return 14; case EBUSY: return 16;
+	case EEXIST: return 17; case EXDEV: return 18;  case ENODEV: return 19;
+	case ENOTDIR: return 20; case EISDIR: return 21; case EINVAL: return 22;
+	case ENFILE: return 23; case EMFILE: return 24; case ENOTTY: return 25;
+	case EFBIG: return 27;  case ENOSPC: return 28; case ESPIPE: return 29;
+	case EROFS: return 30;  case EMLINK: return 31; case EPIPE: return 32;
+	case EDOM: return 33;   case ERANGE: return 34; case EDEADLK: return 36;
+	case ENAMETOOLONG: return 38; case ENOLCK: return 39;
+	case ENOSYS: return 40; case ENOTEMPTY: return 41; case EILSEQ: return 42;
+	}
+	return e;
+}
+#else
+# define usual_errno(e) (e)
+#endif
+
 static void setvar_ERRNO(void)
 {
-	setvar_i(intvar[ERRNO], errno);
+	setvar_i(intvar[ERRNO], usual_errno(errno));
 }
 
 static const char *getvar_s(var *v)

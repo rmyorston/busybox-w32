@@ -268,6 +268,13 @@ int mingw_open (const char *filename, int oflags, ...)
 	pmode = ((mode & S_IWUSR) ? _S_IWRITE : 0) |
 					((mode & S_IRUSR) ? _S_IREAD : 0);
 
+#ifdef __WATCOMC__
+	if ((oflags & O_TEXT) && (oflags & O_ACCMODE) == O_RDONLY) {
+		fd = open(filename, (oflags & ~(O_SPECIAL|O_TEXT)) | O_BINARY, pmode);
+		if (fd >= 0)
+			bb_watcom_setmode(fd, O_TEXT);
+	} else
+#endif
 	fd = open(filename, oflags&~O_SPECIAL, pmode);
 	if (fd >= 0) {
 		update_special_fd(dev, fd);
@@ -353,7 +360,11 @@ ssize_t FAST_FUNC mingw_read(int fd, void *buf, size_t count)
 	else if (fd == rand_fd) {
 		return get_random_bytes(buf, count);
 	}
+#ifdef __WATCOMC__
+	return bb_watcom_read(fd, buf, count);
+#else
 	return read(fd, buf, count);
+#endif
 }
 
 #undef close
@@ -365,13 +376,21 @@ int FAST_FUNC mingw_close(int fd)
 	if (fd == rand_fd) {
 		rand_fd = -1;
 	}
+#ifdef __WATCOMC__
+	bb_watcom_forget_fd(fd);
+#endif
 	return close(fd);
 }
 
 #undef dup2
 int FAST_FUNC mingw_dup2(int fd, int fdto)
 {
-	int ret = dup2(fd, fdto);
+	int ret;
+
+#ifdef __WATCOMC__
+	bb_watcom_forget_fd(fdto);
+#endif
+	ret = dup2(fd, fdto);
 	return ret != -1 ? fdto : -1;
 }
 
@@ -1180,7 +1199,7 @@ int FAST_FUNC clock_settime(clockid_t clockid, const struct timespec *tp)
 
 int FAST_FUNC pipe(int filedes[2])
 {
-	if (_pipe(filedes, PIPE_BUF, 0) < 0)
+	if (_pipe(filedes, PIPE_BUF, _O_BINARY) < 0)
 		return -1;
 	return 0;
 }

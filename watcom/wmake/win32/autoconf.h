@@ -2,7 +2,7 @@
  * Automatically generated C config: don't edit
  * Busybox version: 1.39.0.git
  */
-#define AUTOCONF_TIMESTAMP "2026-12-09 07:19:16 UTC"
+#define AUTOCONF_TIMESTAMP "2026-12-10 03:50:56 UTC"
 
 #define CONFIG_HAVE_DOT_CONFIG 1
 #define ENABLE_HAVE_DOT_CONFIG 1
@@ -24,6 +24,10 @@
 # define IF_PLATFORM_MINGW32(...) __VA_ARGS__
 #endif
 #define IF_NOT_PLATFORM_MINGW32(...)
+#undef CONFIG_COMPILER_GCC
+#define ENABLE_COMPILER_GCC 0
+#define IF_COMPILER_GCC(...)
+#define IF_NOT_COMPILER_GCC(...) __VA_ARGS__
 #define CONFIG_COMPILER_WATCOM 1
 #define ENABLE_COMPILER_WATCOM 1
 #ifdef MAKE_SUID
@@ -32,6 +36,22 @@
 # define IF_COMPILER_WATCOM(...) __VA_ARGS__
 #endif
 #define IF_NOT_COMPILER_WATCOM(...)
+#undef CONFIG_COMPILER_MSVC
+#define ENABLE_COMPILER_MSVC 0
+#define IF_COMPILER_MSVC(...)
+#define IF_NOT_COMPILER_MSVC(...) __VA_ARGS__
+#undef CONFIG_WATCOM_DOS
+#define ENABLE_WATCOM_DOS 0
+#define IF_WATCOM_DOS(...)
+#define IF_NOT_WATCOM_DOS(...) __VA_ARGS__
+#undef CONFIG_WATCOM_DOS_DOS32A
+#define ENABLE_WATCOM_DOS_DOS32A 0
+#define IF_WATCOM_DOS_DOS32A(...)
+#define IF_NOT_WATCOM_DOS_DOS32A(...) __VA_ARGS__
+#undef CONFIG_WATCOM_DOS_DOS4GW
+#define ENABLE_WATCOM_DOS_DOS4GW 0
+#define IF_WATCOM_DOS_DOS4GW(...)
+#define IF_NOT_WATCOM_DOS_DOS4GW(...) __VA_ARGS__
 
 /*
  * Settings

@@ -731,10 +731,12 @@ $(O)/util-linux/lib.lib: &
 
 $(O)/watcom/lib.lib: &
 	$(O)/watcom/getopt.obj &
+	$(O)/watcom/printf.obj &
 	$(O)/watcom/watcom_compat-win32.obj
 	@if exist $@ rm -f $@
 	wlib -q -n $@ @<<
 +$(O)/watcom/getopt.obj
++$(O)/watcom/printf.obj
 +$(O)/watcom/watcom_compat-win32.obj
 <<
 
@@ -1774,6 +1776,9 @@ $(O)/util-linux/uuidgen.obj: util-linux/uuidgen.c .AUTODEPEND
 	$(CC) $(CFLAGS) -c -o $@ $[@
 
 $(O)/watcom/getopt.obj: watcom/getopt.c .AUTODEPEND
+	$(CC) $(CFLAGS) -c -o $@ $[@
+
+$(O)/watcom/printf.obj: watcom/printf.c .AUTODEPEND
 	$(CC) $(CFLAGS) -c -o $@ $[@
 
 $(O)/watcom/watcom_compat-win32.obj: watcom/watcom_compat-win32.c .AUTODEPEND
